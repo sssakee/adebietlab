@@ -19,7 +19,7 @@ export async function makePlan() {
   if (candidates.length && !isMock() && (await aiUsedToday(user.id)) < STUDENT_LIMIT) {
     try {
       const r = await generateJson(PLAN_SYSTEM, planUser({ grade: user.grade, skills, candidates }), PlanSchema);
-      await logAiRequest(user.id, r.usage);
+      await logAiRequest(user.id, "reading_plan", r.usage);
       // The AI may only choose among the candidates; anything else is dropped.
       const picks = r.data.picks.flatMap((p) => {
         const c = candidates.find((x) => x.slug === p.slug);

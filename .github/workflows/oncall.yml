@@ -1,0 +1,59 @@
+# AI on-call responder for alerts from a hosted Grafana (e.g. Grafana Cloud), and on-call drills.
+#   repository_dispatch (event_type grafana-alert, client_payload = Grafana webhook body)
+#   workflow_dispatch: a drill with a sample alert, or paste a payload
+# The agent investigates with read-only tools and files/updates an `incident` issue; a rollback it
+# requests still waits for the production reviewer.
+name: AI on-call
+on:
+  repository_dispatch:
+    types: [grafana-alert]
+  workflow_dispatch:
+    inputs:
+      payload:
+        description: Grafana webhook JSON (empty = drill with a sample "App health check failing" alert)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+concurrency:
+  group: oncall
+  cancel-in-progress: false
+
+jobs:
+  respond:
+    runs-on: ubuntu-latest
+    env:
+      AI_PROVIDER: ${{ vars.AI_PROVIDER || 'gemini' }}
+      AI_MODEL: ${{ vars.ONCALL_AI_MODEL || 'gemini-flash-lite-latest' }}
+      AI_API_KEY: ${{ secrets.AI_API_KEY }}
+      PROMETHEUS_URL: ${{ vars.PROMETHEUS_URL }}
+      PROMETHEUS_AUTH: ${{ secrets.PROMETHEUS_AUTH }}
+      LOKI_URL: ${{ vars.LOKI_URL }}
+      LOKI_AUTH: ${{ secrets.LOKI_AUTH }}
+      APP_URLS: ${{ vars.ONCALL_APP_URLS || 'production=https://adebietlab.vercel.app' }}
+      ONCALL_ALLOW_ROLLBACK: ${{ vars.ONCALL_ALLOW_ROLLBACK || 'false' }}
+      GITHUB_TOKEN: ${{ github.token }}
+      DISPATCH: ${{ toJSON(github.event.client_payload) }}
+      INPUT: ${{ inputs.payload }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Alert payload
+        run: |
+          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then printf '%s' "$DISPATCH" > alert.json
+          elif [ -n "$INPUT" ]; then printf '%s' "$INPUT" > alert.json
+          else
+            cat > alert.json <<JSON
+          {"status":"firing","alerts":[{"status":"firing","labels":{"alertname":"App health check failing (drill)","severity":"critical","env":"production"},
+           "annotations":{"summary":"On-call drill: /api/health is not answering 2xx","query":"min(httpcheck_status{http_status_class=\"2xx\"})"},
+           "startsAt":"$(date -u +%FT%TZ)","generatorURL":"https://grafana/alerting/grafana/app-down/view","fingerprint":"drill"}]}
+          JSON
+          fi
+          cat alert.json
+      - name: Investigate and file the incident
+        run: node oncall/agent.mjs handle alert.json

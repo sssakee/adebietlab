@@ -39,7 +39,9 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${Repo}:ref:refs/heads/main
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${Repo}:environment:development
+                  - !Sub repo:${Repo}:environment:production
       Policies:
         - PolicyName: deploy-adebietlab-stack
           PolicyDocument:
@@ -47,7 +49,7 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: cloudformation:*
-                Resource: !Sub arn:aws:cloudformation:*:${AWS::AccountId}:stack/adebietlab/*
+                Resource: !Sub arn:aws:cloudformation:*:${AWS::AccountId}:stack/adebietlab-*/*
               - Effect: Allow
                 Action: [cloudformation:ValidateTemplate, cloudformation:GetTemplateSummary, ssm:GetParameters, ssm:GetParameter]
                 Resource: "*"

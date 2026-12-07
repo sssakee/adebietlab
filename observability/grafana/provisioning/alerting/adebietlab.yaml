@@ -1,0 +1,278 @@
+# Grafana alert rules, the contact point (AI on-call agent webhook) and the notification policy.
+# Runbook for every rule: docs/runbook.md
+apiVersion: 1
+groups:
+- orgId: 1
+  name: adebietlab
+  folder: ӘдебиетLab alerts
+  interval: 10s
+  rules:
+  - uid: app-down
+    title: App health check failing
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 120
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: max(httpcheck_status{http_status_class="2xx"})
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 1
+    for: 1m
+    noDataState: Alerting
+    execErrState: Alerting
+    labels:
+      severity: critical
+      service: adebietlab
+    annotations:
+      summary: ӘдебиетLab /api/health is not answering 2xx
+      description: 'The collector''s HTTP check of /api/health has failed for 1 minute: the app or its database is down.'
+      runbook_url: https://github.com/sssakee/adebietlab/blob/main/docs/runbook.md#app-down
+      query: max(httpcheck_status{http_status_class="2xx"})
+  - uid: http-error-rate
+    title: HTTP server error ratio above 5%
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: (sum(rate(traces_span_metrics_calls_total{service_name="adebietlab",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[5m])) or vector(0)) / clamp_min(sum(rate(traces_span_metrics_calls_total{service_name="adebietlab",span_kind="SPAN_KIND_SERVER"}[5m])),
+          1e-9)
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.05
+    for: 2m
+    noDataState: OK
+    execErrState: Alerting
+    labels:
+      severity: warning
+      service: adebietlab
+    annotations:
+      summary: More than 5% of requests end in a server error
+      description: Ratio of SERVER spans with status ERROR over the last 5 minutes (spanmetrics).
+      runbook_url: https://github.com/sssakee/adebietlab/blob/main/docs/runbook.md#http-error-rate
+      query: (sum(rate(traces_span_metrics_calls_total{service_name="adebietlab",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[5m])) or vector(0)) / clamp_min(sum(rate(traces_span_metrics_calls_total{service_name="adebietlab",span_kind="SPAN_KIND_SERVER"}[5m])),
+        1e-9)
+  - uid: ai-provider-errors
+    title: AI provider failing
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: (sum(rate(adebietlab_ai_provider_calls_total{outcome!="ok"}[10m])) or vector(0)) / clamp_min(sum(rate(adebietlab_ai_provider_calls_total[10m])), 1e-9)
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.2
+    for: 2m
+    noDataState: OK
+    execErrState: Alerting
+    labels:
+      severity: warning
+      service: adebietlab
+    annotations:
+      summary: More than 20% of AI provider calls fail
+      description: 'Outcome label tells why: rate_limited (free-tier quota), auth_error (key), network_error or http_error.'
+      runbook_url: https://github.com/sssakee/adebietlab/blob/main/docs/runbook.md#ai-provider-errors
+      query: (sum(rate(adebietlab_ai_provider_calls_total{outcome!="ok"}[10m])) or vector(0)) / clamp_min(sum(rate(adebietlab_ai_provider_calls_total[10m])), 1e-9)
+  - uid: login-failures-spike
+    title: Failed sign-ins jumped (possible PIN guessing)
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(adebietlab_logins_total{result=~"wrong_secret|locked|unknown_class"}[5m])) or vector(0)
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      relativeTimeRange:
+        from: 4200
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: B
+        expr: sum(increase(adebietlab_logins_total{result=~"wrong_secret|locked|unknown_class"}[5m] offset 1h)) or vector(0)
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: math
+        expression: $A > 20 && $A > 3 * ($B + 1)
+    for: 1m
+    noDataState: OK
+    execErrState: Alerting
+    labels:
+      severity: warning
+      service: adebietlab
+    annotations:
+      summary: Failed sign-ins in 5 minutes are over 20 and 3× the same window an hour ago
+      description: 'A change alert: compares now with one hour earlier. Usually PIN guessing against student accounts.'
+      runbook_url: https://github.com/sssakee/adebietlab/blob/main/docs/runbook.md#login-failures-spike
+      query: sum(increase(adebietlab_logins_total{result=~"wrong_secret|locked|unknown_class"}[5m])) or vector(0)
+  - uid: ai-latency-change
+    title: AI latency doubled compared with yesterday
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: histogram_quantile(0.95, sum by (le) (rate(adebietlab_ai_provider_duration_seconds_bucket[15m]))) or vector(0)
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      relativeTimeRange:
+        from: 87300
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: B
+        expr: histogram_quantile(0.95, sum by (le) (rate(adebietlab_ai_provider_duration_seconds_bucket[15m] offset 1d))) or vector(0)
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: math
+        expression: $A > 3 && $A > 2 * $B
+    for: 5m
+    noDataState: OK
+    execErrState: Alerting
+    labels:
+      severity: warning
+      service: adebietlab
+    annotations:
+      summary: AI p95 latency is over 3 s and twice yesterday's
+      description: 'A change alert: p95 of provider calls now vs the same 15 minutes a day earlier.'
+      runbook_url: https://github.com/sssakee/adebietlab/blob/main/docs/runbook.md#ai-latency-change
+      query: histogram_quantile(0.95, sum by (le) (rate(adebietlab_ai_provider_duration_seconds_bucket[15m]))) or vector(0)
+  - uid: activity-drop
+    title: Sign-ins dropped vs the same hour last week
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sum(increase(adebietlab_logins_total{result=~"ok|new"}[1h])) or vector(0)
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      relativeTimeRange:
+        from: 608400
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: B
+        expr: sum(increase(adebietlab_logins_total{result=~"ok|new"}[1h] offset 1w)) or vector(0)
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: math
+        expression: $B >= 20 && $A < 0.3 * $B
+    for: 15m
+    noDataState: OK
+    execErrState: Alerting
+    labels:
+      severity: warning
+      service: adebietlab
+    annotations:
+      summary: Successful sign-ins are below 30% of the same hour last week
+      description: 'A change alert for a school timetable: classes repeat weekly, so a drop means students cannot get in.'
+      runbook_url: https://github.com/sssakee/adebietlab/blob/main/docs/runbook.md#activity-drop
+      query: sum(increase(adebietlab_logins_total{result=~"ok|new"}[1h])) or vector(0)
+contactPoints:
+- orgId: 1
+  name: AI on-call agent
+  receivers:
+  - uid: oncall-agent
+    type: webhook
+    settings:
+      url: http://oncall:8080/alert
+      httpMethod: POST
+    disableResolveMessage: false
+policies:
+- orgId: 1
+  receiver: AI on-call agent
+  group_by:
+  - alertname
+  group_wait: 5s
+  group_interval: 30s
+  repeat_interval: 4h

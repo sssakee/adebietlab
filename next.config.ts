@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Docker builds a self-contained server (Dockerfile sets NEXT_OUTPUT); Vercel keeps its default output.
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
+  // The OpenTelemetry Node SDK loads exporters at runtime; keep it out of the server bundle.
+  serverExternalPackages: ["@opentelemetry/sdk-node"],
   // Teacher material uploads (TXT/DOCX) up to 10 MB.
   experimental: {
     serverActions: { bodySizeLimit: "11mb" },

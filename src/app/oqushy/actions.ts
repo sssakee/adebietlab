@@ -13,6 +13,7 @@ import { aiUsedToday, logAiRequest, STUDENT_LIMIT } from "@/lib/ai-quota";
 import { CHARACTERS } from "@/lib/characters";
 import { CRITERIA, KIND, MIN_WORDS, words, type CreativeKind } from "@/lib/creative";
 import { checkMessage } from "@/lib/safety";
+import { log, record } from "@/lib/telemetry";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -34,6 +35,7 @@ export async function checkOlen(slug: string, meter: string, rhyme: string): Pro
   const w = await getWork(slug);
   if (!w?.lab.poem) return null;
   const result = { meter_ok: meter === w.lab.poem.meter, rhyme_ok: rhyme === w.lab.poem.rhyme };
+  record("labChecks", { tool: "olen", result: result.meter_ok && result.rhyme_ok ? "correct" : "incorrect" });
   const prev = await saveLab(u.id, w.id, "olen", { meter, rhyme }, result);
   // Points once: the first time both answers are right.
   if (result.meter_ok && result.rhyme_ok && !(prev?.meter_ok && prev?.rhyme_ok)) await addPoints(u.id, POINTS.olen, `olen:${slug}`);
@@ -51,6 +53,7 @@ async function saveMap(studentId: string, slug: string, edges: Edge[]) {
   const w = await getWork(slug);
   if (!w?.lab.reference) return;
   const cmp = compareMap(w.lab.reference, edges);
+  record("labChecks", { tool: "char_map", result: cmp.found === cmp.total ? "correct" : "incorrect" });
   const result = { found: cmp.found, total: cmp.total, missing: cmp.missing.map((e) => [e.from, e.to].sort().join("|")) };
   const prev = await saveLab(studentId, w.id, "char_map", { edges }, result);
   const gained = cmp.found - Number(prev?.found ?? 0);
@@ -142,6 +145,8 @@ export async function submitAssignment(assignmentId: string, f: FormData) {
     values (${a.id}, ${u.id}, ${sql.json(answers as never)}, ${sql.json(auto)}, ${hasOpen ? "submitted" : "graded"}, ${!!hint})
     on conflict do nothing`;
   await addPoints(u.id, POINTS.assignment, "assignment");
+  record("submissions", { kind: "tasks", has_open: hasOpen });
+  log("info", "Assignment submitted", { assignment_id: a.id, has_open: hasOpen });
   revalidatePath("/oqushy", "layout");
   redirect(`/oqushy/tapsyrmalar/${assignmentId}`);
 }
@@ -157,6 +162,7 @@ export async function checkZheli(slug: string, order: string[], elements: Record
   if (order.length !== ref.length || !order.every((id) => ids.has(id))) return null;
   const cleanEls = Object.fromEntries(Object.entries(elements).filter(([k, v]) => ids.has(k) && (PLOT_ELEMENTS as readonly string[]).includes(v)));
   const result = compareTimeline(ref, order, cleanEls);
+  record("labChecks", { tool: "zheli", result: result.orderOk === result.total && result.elementsOk === result.total ? "correct" : "incorrect" });
   const prev = await saveLab(u.id, w.id, "zheli", { order, elements: cleanEls }, result);
   const perfect = (r: { orderOk?: unknown; elementsOk?: unknown; total?: unknown } | null) => !!r && r.orderOk === r.total && r.elementsOk === r.total;
   if (perfect(result) && !perfect(prev)) await addPoints(u.id, POINTS.zheli, `zheli:${slug}`);
@@ -203,7 +209,7 @@ export async function creativeFeedback(slug: string, kind: CreativeKind): Promis
     const r = isMock()
       ? { data: mockCreative(l.data.text), usage: undefined }
       : await generateJson(CREATIVE_SYSTEM, creativeUser({ task: KIND[kind].task, title: w.title, summary: w.summary, to: l.data.to, criteria: CRITERIA[kind], text: l.data.text }), CreativeSchema);
-    await logAiRequest(u.id, r.usage);
+    await logAiRequest(u.id, "creative_feedback", r.usage);
     await sql`update lab_works set result = result || ${sql.json({ ai: r.data })} where id = ${l.id}`;
     revalidatePath(`/oqushy/shygarmashylyq/${slug}`);
     return { ok: "✓ ЖИ пікірі дайын." };

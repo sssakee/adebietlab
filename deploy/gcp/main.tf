@@ -24,11 +24,11 @@ resource "google_project_service" "compute" {
 }
 
 resource "google_compute_firewall" "web" {
-  name          = "adebietlab-web"
+  name          = "adebietlab-${var.environment}-web"
   network       = "default"
   direction     = "INGRESS"
   source_ranges = ["0.0.0.0/0"]
-  target_tags   = ["adebietlab"]
+  target_tags   = ["adebietlab-${var.environment}"]
   allow {
     protocol = "tcp"
     ports    = ["80", "443"]
@@ -37,9 +37,10 @@ resource "google_compute_firewall" "web" {
 }
 
 resource "google_compute_instance" "app" {
-  name         = "adebietlab"
+  name         = "adebietlab-${var.environment}"
   machine_type = var.machine_type
-  tags         = ["adebietlab"]
+  tags         = ["adebietlab-${var.environment}"]
+  labels       = { environment = var.environment }
 
   boot_disk {
     initialize_params {
@@ -57,7 +58,7 @@ resource "google_compute_instance" "app" {
   }
 
   metadata = {
-    startup-script = "#!/bin/sh\ncurl -fsSL ${var.bootstrap_url} | sh > /var/log/adebietlab-bootstrap.log 2>&1"
+    startup-script = "#!/bin/sh\ncurl -fsSL ${var.bootstrap_url} | ENVIRONMENT=${var.environment} sh > /var/log/adebietlab-bootstrap.log 2>&1"
   }
 
   shielded_instance_config {
@@ -77,7 +78,7 @@ resource "google_compute_instance" "app" {
 resource "google_billing_budget" "guard" {
   count           = var.billing_account == "" ? 0 : 1
   billing_account = var.billing_account
-  display_name    = "adebietlab-1usd"
+  display_name    = "adebietlab-${var.environment}-1usd"
   budget_filter {
     projects = ["projects/${var.project_id}"]
   }

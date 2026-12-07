@@ -1,3 +1,13 @@
+variable "environment" {
+  type        = string
+  default     = "production"
+  description = "development (runs the :dev image) or production (:prod); one VM per environment"
+  validation {
+    condition     = contains(["development", "production"], var.environment)
+    error_message = "environment is development or production."
+  }
+}
+
 variable "project_id" {
   type        = string
   description = "Google Cloud project id"

@@ -124,7 +124,7 @@ async function generate(_: GenState, f: FormData): Promise<GenState> {
     if (isMock()) gen = mockGenerate({ methodSlug: method.slug, material, count, level });
     else {
       const r = await generateJson(GENERATE_TASKS_SYSTEM, generateTasksUser({ method: { ...method, instructions: method.example ? `${method.instructions}\nМұғалімнің мысал тапсырмасы (осы үлгіде жаса): ${method.example}` : method.instructions }, grade, level, objective, count, material }), GenerationSchema);
-      await logUsage(u.id, r.usage);
+      await logUsage(u.id, "task_generator", r.usage);
       gen = r.data;
     }
     if (gen.insufficient_material && !gen.tasks.length) return { error: `ЖИ: материал жеткіліксіз. ${gen.note}` };
@@ -240,7 +240,7 @@ export async function suggestScores(subId: string) {
       if (isMock()) fb = mockFeedback({ answer, points: t.points });
       else {
         const r = await generateJson(FEEDBACK_SYSTEM, feedbackUser({ ...t, answer }), FeedbackSchema);
-        await logUsage(u.id, r.usage);
+        await logUsage(u.id, "grading_suggestion", r.usage);
         fb = r.data;
       }
       out[t.id] = { ...fb, suggested_score: Math.min(t.points, fb.suggested_score) };

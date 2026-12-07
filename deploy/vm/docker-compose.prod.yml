@@ -1,4 +1,4 @@
-# Production stack for a single free-tier VM (AWS EC2 / Google Compute Engine):
+# Stack for one environment on a single free-tier VM (AWS EC2 / Google Compute Engine):
 # Caddy (HTTPS via Let's Encrypt) → app image from GHCR → PostgreSQL on a local volume.
 # Values come from /opt/adebietlab/.env, written once by bootstrap.sh with random secrets.
 services:
@@ -20,7 +20,7 @@ services:
     command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30"]
 
   app:
-    image: ${APP_IMAGE:-ghcr.io/sssakee/adebietlab:latest}
+    image: ghcr.io/sssakee/adebietlab:${IMAGE_TAG:-prod}
     restart: unless-stopped
     depends_on:
       db:
@@ -33,6 +33,11 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-gemini-flash-lite-latest}
       NODE_OPTIONS: --max-old-space-size=384
+      APP_ENV: ${APP_ENV:-production}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+      OTEL_SERVICE_NAME: adebietlab
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=${APP_ENV:-production}
 
   caddy:
     image: caddy:2-alpine

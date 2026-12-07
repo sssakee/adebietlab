@@ -1,0 +1,82 @@
+# Development observability stack, layered on docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.observability.yml up --build
+#   (or: export COMPOSE_FILE=docker-compose.yml:docker-compose.observability.yml)
+# app ─OTLP→ otel-collector ─→ Prometheus (metrics) · Tempo (traces) · Loki (logs) ─→ Grafana
+# Grafana alerts ─webhook→ oncall (AI on-call agent)
+#   Grafana   http://localhost:3001   (admin / admin; anonymous users can view)
+#   Prometheus http://localhost:9090 · on-call agent http://localhost:8080/incidents
+services:
+  app:
+    environment:
+      APP_ENV: development
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: adebietlab
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=development,service.version=${GIT_SHA:-dev}
+      OTEL_METRIC_EXPORT_INTERVAL: "5000"
+      OTEL_NODE_RESOURCE_DETECTORS: env,host
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.116.1
+    command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      HEALTHCHECK_URL: http://app:3000/api/health
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:4318:4318"
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  loki:
+    image: grafana/loki:3.3.2
+    ports:
+      - "127.0.0.1:3100:3100"
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    user: "0"
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+    ports:
+      - "127.0.0.1:3200:3200"
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    depends_on: [prometheus, loki, tempo]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/adebietlab.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3001:3000"
+
+  oncall:
+    image: node:22-alpine
+    command: ["node", "/srv/oncall/agent.mjs", "serve"]
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      APP_URLS: development=http://app:3000
+      AI_MOCK: ${ONCALL_AI_MOCK:-true}
+      AI_PROVIDER: ${AI_PROVIDER:-gemini}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${ONCALL_AI_MODEL:-gemini-flash-lite-latest}
+      GITHUB_REPOSITORY: sssakee/adebietlab
+      # Set to a token with issues:write to file real GitHub incident issues from your machine.
+      GITHUB_TOKEN: ${ONCALL_GITHUB_TOKEN:-}
+    volumes:
+      - ./oncall:/srv/oncall:ro
+      - ./docs/runbook.md:/srv/docs/runbook.md:ro
+    ports:
+      - "127.0.0.1:8080:8080"
