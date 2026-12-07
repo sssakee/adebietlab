@@ -10,11 +10,7 @@ test("dashboard renders application metrics", async ({ page }) => {
 });
 
 test("alert rules are listed", async ({ page }) => {
-  await page.goto("/login");
-  await page.fill('input[name="user"]', "admin");
-  await page.fill('input[name="password"]', process.env.GRAFANA_ADMIN_PASSWORD ?? "admin");
-  await page.click('button[type="submit"]');
-  await page.waitForURL((u) => !u.pathname.startsWith("/login"));
+  // anonymous users are Viewers, who may read alert rules
   await page.goto("/alerting/grafana/app-down/view");
   await expect(page.getByText("App health check failing").first()).toBeVisible({ timeout: 20_000 });
   await page.screenshot({ path: `${shots}/alert-app-down.png`, fullPage: true });
