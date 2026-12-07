@@ -93,7 +93,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "min(httpcheck_status{http_status_class=\"2xx\"})",
+          "expr": "max(httpcheck_status{http_status_class=\"2xx\"})",
           "instant": true
         }
       ],

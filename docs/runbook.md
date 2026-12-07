@@ -6,7 +6,7 @@ Dashboards: Grafana → ӘдебиетLab → *ӘдебиетLab — application
 
 ## app-down
 
-**Means:** the collector's HTTP check of `/api/health` has not returned 2xx for 30 s. Students and teachers cannot use the site.
+**Means:** the collector's HTTP check of `/api/health` has not returned 2xx for 1 minute. Students and teachers cannot use the site.
 
 **Check:**
 1. `curl -s <APP_URL>/api/health` — `{"ok":false,"db":"down"}` means the app runs but PostgreSQL is unreachable; no answer means the app is down.

@@ -7,11 +7,13 @@ import { mkdir, writeFile } from "node:fs/promises";
 const want = process.argv[2];
 const ONCALL = process.env.ONCALL_URL ?? "http://localhost:8080";
 const deadline = Date.now() + 300_000;
+// Only an incident that starts after the drill began counts (a start-up blip may have opened an earlier one).
+const since = Number(process.env.DRILL_SINCE ?? 0);
 const out = new URL("./out/", import.meta.url);
 
 while (Date.now() < deadline) {
   const list = await fetch(`${ONCALL}/incidents`).then((r) => r.json()).catch(() => []);
-  const inc = list.find((i) => i.alert?.uid === "app-down");
+  const inc = list.findLast((i) => i.alert?.uid === "app-down" && Date.parse(i.startedAt) >= since);
   if (want === "firing" && inc?.report) {
     console.log(`Incident ${inc.title} · ${inc.mode} · ${inc.steps.length} tool calls`);
     for (const s of inc.steps) console.log(`  ${s.tool} ${JSON.stringify(s.args)} → ${JSON.stringify(s.result).slice(0, 160)}`);

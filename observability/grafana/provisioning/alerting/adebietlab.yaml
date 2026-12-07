@@ -18,7 +18,7 @@ groups:
       datasourceUid: prometheus
       model:
         refId: A
-        expr: min(httpcheck_status{http_status_class="2xx"})
+        expr: max(httpcheck_status{http_status_class="2xx"})
         instant: true
         range: false
         intervalMs: 1000
@@ -34,7 +34,7 @@ groups:
             type: lt
             params:
             - 1
-    for: 30s
+    for: 1m
     noDataState: Alerting
     execErrState: Alerting
     labels:
@@ -42,9 +42,9 @@ groups:
       service: adebietlab
     annotations:
       summary: ӘдебиетLab /api/health is not answering 2xx
-      description: 'The collector''s HTTP check of /api/health has failed for 30 s: the app or its database is down.'
+      description: 'The collector''s HTTP check of /api/health has failed for 1 minute: the app or its database is down.'
       runbook_url: https://github.com/sssakee/adebietlab/blob/main/docs/runbook.md#app-down
-      query: min(httpcheck_status{http_status_class="2xx"})
+      query: max(httpcheck_status{http_status_class="2xx"})
   - uid: http-error-rate
     title: HTTP server error ratio above 5%
     condition: C
@@ -156,7 +156,7 @@ groups:
       model:
         refId: C
         type: math
-        expression: $$A > 20 && $$A > 3 * ($$B + 1)
+        expression: $A > 20 && $A > 3 * ($B + 1)
     for: 1m
     noDataState: OK
     execErrState: Alerting
@@ -201,7 +201,7 @@ groups:
       model:
         refId: C
         type: math
-        expression: $$A > 3 && $$A > 2 * $$B
+        expression: $A > 3 && $A > 2 * $B
     for: 5m
     noDataState: OK
     execErrState: Alerting
@@ -246,7 +246,7 @@ groups:
       model:
         refId: C
         type: math
-        expression: $$B >= 20 && $$A < 0.3 * $$B
+        expression: $B >= 20 && $A < 0.3 * $B
     for: 15m
     noDataState: OK
     execErrState: Alerting

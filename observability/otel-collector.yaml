@@ -42,6 +42,8 @@ exporters:
     endpoint: 0.0.0.0:8889
     resource_to_telemetry_conversion:
       enabled: true
+    # Drop series not updated for 30 s: an old health-probe result must not outlive the next probe.
+    metric_expiration: 30s
   otlp/tempo:
     endpoint: tempo:4317
     tls:

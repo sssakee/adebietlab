@@ -10,7 +10,7 @@ const PAYLOAD = {
     {
       status: "firing",
       labels: { alertname: "App health check failing", severity: "critical", service: "adebietlab", grafana_folder: "ӘдебиетLab alerts" },
-      annotations: { summary: "ӘдебиетLab /api/health is not answering 2xx", query: 'min(httpcheck_status{http_status_class="2xx"})' },
+      annotations: { summary: "ӘдебиетLab /api/health is not answering 2xx", query: 'max(httpcheck_status{http_status_class="2xx"})' },
       startsAt: "2026-12-08T10:00:00Z",
       generatorURL: "http://grafana:3000/alerting/grafana/app-down/view?orgId=1",
       fingerprint: "abc",

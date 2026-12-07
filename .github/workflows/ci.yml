@@ -96,6 +96,7 @@ jobs:
         run: node --test tests/observability/telemetry.test.mjs
       - name: "Alert drill: stop the database → alert → AI on-call agent"
         run: |
+          export DRILL_SINCE=$(($(date +%s) * 1000))
           docker compose stop db
           node tests/observability/drill.mjs firing
           docker compose start db

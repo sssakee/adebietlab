@@ -79,7 +79,7 @@ Grafana alert rules (`observability/grafana/provisioning/alerting/adebietlab.yam
 
 | Rule | Fires when | Kind |
 | --- | --- | --- |
-| `app-down` | `/api/health` not 2xx for 30 s | level |
+| `app-down` | `/api/health` not 2xx for 1 min | level |
 | `http-error-rate` | > 5% server errors for 2 min | level |
 | `ai-provider-errors` | > 20% failed AI calls for 2 min | level |
 | `login-failures-spike` | failed sign-ins in 5 min > 20 and > 3× an hour earlier | **change** |

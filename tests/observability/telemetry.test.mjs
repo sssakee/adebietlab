@@ -42,7 +42,7 @@ test("application metrics are in Prometheus, labelled with the environment", asy
 
 test("HTTP RED metrics from traces (spanmetrics) and the health probe", async () => {
   await eventually("spanmetrics", async () => (await promql('sum(traces_span_metrics_calls_total{service_name="adebietlab",span_kind="SPAN_KIND_SERVER"})')).length > 0);
-  await eventually("httpcheck", async () => (await promql('min(httpcheck_status{http_status_class="2xx"})'))[0]?.value[1] === "1");
+  await eventually("httpcheck", async () => (await promql('max(httpcheck_status{http_status_class="2xx"})'))[0]?.value[1] === "1");
 });
 
 test("traces are in Tempo", async () => {

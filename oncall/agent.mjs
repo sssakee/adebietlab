@@ -187,7 +187,7 @@ export function mockStep(alert, steps) {
   const call = (name, args) => ({ role: "assistant", content: null, tool_calls: [{ id: `m${steps.length}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
   const plan = [
     () => call("get_app_health", { environment: alert.env }),
-    () => call("query_metrics", { promql: alert.query || 'min(httpcheck_status{http_status_class="2xx"})' }),
+    () => call("query_metrics", { promql: alert.query || 'max(httpcheck_status{http_status_class="2xx"})' }),
     () => call("query_logs", { logql: '{service_name="adebietlab"} |~ "(?i)error|warn|fail"', minutes: 15 }),
     () => call("read_runbook", { alert_uid: alert.uid }),
     () => call("recent_changes", {}),
