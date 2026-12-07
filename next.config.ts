@@ -4,6 +4,8 @@ import type { NextConfig } from "next";
 // dynamic anyway; turn it on when there are public pages worth caching.
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Docker builds a self-contained server (Dockerfile sets NEXT_OUTPUT); Vercel keeps its default output.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   // Teacher material uploads (TXT/DOCX) up to 10 MB.
   experimental: {
     serverActions: { bodySizeLimit: "11mb" },
