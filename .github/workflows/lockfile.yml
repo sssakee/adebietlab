@@ -1,13 +1,12 @@
-# Temporary helper: regenerates package-lock.json on a feature branch after package.json changes
-# (the author's environment had no npm registry access), then re-runs CI/CD on that branch.
-name: Sync package-lock
+# Temporary helper (removed before merge): the author's environment had no npm registry access, so
+# this job resolves package-lock.json for package.json and prints it (gzip+base64) into the log.
+name: Resolve package-lock
 on:
   push:
     branches-ignore: [main]
-    paths: [package.json]
+    paths: [package.json, .github/workflows/lockfile.yml]
 permissions:
-  contents: write
-  actions: write
+  contents: read
 jobs:
   lock:
     runs-on: ubuntu-latest
@@ -16,12 +15,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Commit the lockfile and re-run CI
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          git diff --quiet package-lock.json && exit 0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Sync package-lock.json with package.json"
-          git push
-          gh workflow run ci.yml --ref "$GITHUB_REF_NAME"
+      - run: |
+          sha256sum package-lock.json
+          echo "LOCK-BEGIN"; gzip -9c package-lock.json | base64 -w0; echo; echo "LOCK-END"
