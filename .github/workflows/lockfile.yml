@@ -1,4 +1,4 @@
-# Temporary helper (removed before merge): the author's environment had no npm registry access, so
+# Temporary helper, removed before merge: the author's environment had no npm registry access, so
 # this job resolves package-lock.json for package.json and prints it (gzip+base64) into the log.
 name: Resolve package-lock
 on:
