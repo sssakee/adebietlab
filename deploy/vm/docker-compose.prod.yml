@@ -1,0 +1,52 @@
+# Production stack for a single free-tier VM (AWS EC2 / Google Compute Engine):
+# Caddy (HTTPS via Let's Encrypt) → app image from GHCR → PostgreSQL on a local volume.
+# Values come from /opt/adebietlab/.env, written once by bootstrap.sh with random secrets.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: adebietlab
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d adebietlab"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # 1 GB VM: keep Postgres small
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30"]
+
+  app:
+    image: ${APP_IMAGE:-ghcr.io/sssakee/adebietlab:latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://app:${POSTGRES_PASSWORD}@db:5432/adebietlab
+      AUTH_SECRET: ${AUTH_SECRET:?}
+      AI_MOCK: ${AI_MOCK:-true}
+      AI_PROVIDER: ${AI_PROVIDER:-gemini}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gemini-flash-lite-latest}
+      NODE_OPTIONS: --max-old-space-size=384
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+
+volumes:
+  pgdata:
+  caddy_data:
