@@ -1,0 +1,21 @@
+// Feature: teacher material + method → AI task set → review → approve → assign to a class — https://github.com/sssakee/adebietlab/issues/34
+import { expect, test } from "@playwright/test";
+import { loginTeacher } from "./helpers";
+
+const MATERIAL =
+  "Ыбырай Алтынсарин балаларды оқуға шақырады. Ақын білімнің пайдасын түсіндіреді. Өлеңде оқу — болашақтың кілті деген ой бар. Балалар ынталы болса, көп нәрсе үйренеді.";
+
+test("teacher generates, approves and assigns a task set", async ({ page }) => {
+  await loginTeacher(page);
+  await page.goto("/mugalim/zhasau");
+  await page.fill("#text", MATERIAL);
+  await page.fill("#title", "E2E жинағы");
+  await page.getByRole("button", { name: "Тапсырма жасау" }).last().click();
+  await page.waitForURL(/\/mugalim\/bank\//, { timeout: 45_000 });
+  await expect(page.locator("h1")).toContainText("E2E жинағы");
+  expect(await page.locator("ol > li").count()).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Бекіту" }).click();
+  await expect(page.getByRole("heading", { name: "Сыныпқа беру" })).toBeVisible();
+  await page.getByRole("button", { name: "Сыныпқа жіберу" }).click();
+  await page.waitForURL(/\/mugalim\/natizheler/);
+});
