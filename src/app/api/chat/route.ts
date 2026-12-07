@@ -7,7 +7,8 @@ import { personaSystem } from "@/lib/ai/prompts/persona";
 import { mockChat, mockPersona } from "@/lib/ai/mock";
 import { resolveContext } from "@/lib/chat-context";
 import { checkMessage } from "@/lib/safety";
-import { aiUsedToday as usedToday, logAiRequest, STUDENT_LIMIT as LIMIT } from "@/lib/ai-quota";
+import { aiUsedToday as usedToday, logAiRequest, recordTokens, STUDENT_LIMIT as LIMIT } from "@/lib/ai-quota";
+import { log, record } from "@/lib/telemetry";
 
 
 const text = (message: string, status: number) => Response.json({ error: message }, { status });
@@ -40,14 +41,18 @@ export async function POST(req: Request) {
   // Filter every user message, not only the last one: history comes from the browser.
   for (const m of history.filter((m) => m.role === "user")) {
     const check = checkMessage(m.content);
-    if (!check.ok) return text(check.message, 422);
+    if (!check.ok) {
+      record("chatBlocked", { reason: check.reason });
+      log("info", "Chat message blocked by the safety filter", { reason: check.reason });
+      return text(check.message, 422);
+    }
   }
 
   const ctx = await resolveContext(user, body.data.path);
   if (ctx.mode === "off") return text("Бұл тапсырмада мұғалім ЖИ көмекшісін өшірген.", 403);
   if ((await usedToday(user.id)) >= LIMIT) return text(`Бүгінгі ${LIMIT} сұрақ шегі бітті. Ертең қайта кел!`, 429);
 
-  await logAiRequest(user.id);
+  await logAiRequest(user.id, ctx.persona ? "interview" : "chat");
   if (ctx.assignmentId)
     await sql`insert into ai_hints values (${ctx.assignmentId}, ${user.id}) on conflict do nothing`;
 
@@ -57,6 +62,7 @@ export async function POST(req: Request) {
 
   try {
     const stream = await streamChat(ctx.persona ? personaSystem(ctx.persona) : chatSystem(ctx.mode, ctx), history, (u) => {
+      recordTokens(u);
       void sql`update ai_usage set input_tokens = input_tokens + ${u.input_tokens}, output_tokens = output_tokens + ${u.output_tokens}
         where user_id = ${user.id} and day = current_date`.catch(() => {});
     });

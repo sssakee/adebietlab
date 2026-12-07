@@ -1,4 +1,5 @@
 import { sql } from "@/lib/db";
+import { log } from "@/lib/telemetry";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,8 @@ export async function GET() {
   try {
     await sql`select 1`;
     return Response.json({ ok: true, db: "up", version });
-  } catch {
+  } catch (e) {
+    log("error", "Health check: database unreachable", { detail: e instanceof Error ? e.message : String(e) });
     return Response.json({ ok: false, db: "down", version }, { status: 503 });
   }
 }

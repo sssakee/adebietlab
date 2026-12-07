@@ -6,6 +6,7 @@
 // AI_MOCK=true skips all of this and returns rule-based demo answers.
 import "server-only";
 import type { z } from "zod";
+import { log, record } from "@/lib/telemetry";
 
 const BASE_URLS: Record<string, string> = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -19,7 +20,8 @@ const DEFAULT_MODEL: Record<string, string> = { gemini: "gemini-flash-lite-lates
 export const isMock = () => env("AI_MOCK") === "true" || !env("AI_API_KEY");
 
 export class AiError extends Error {
-  constructor(public userMessage: string, detail?: string) {
+  /** kind: what went wrong with the provider (network_error, rate_limited, auth_error, http_error) or "error". */
+  constructor(public userMessage: string, detail?: string, public kind = "error") {
     super(detail ?? userMessage);
   }
 }
@@ -43,7 +45,25 @@ function config() {
   return { baseUrl, model, key: env("AI_API_KEY")!, extra };
 }
 
+/** One provider call, measured: duration and outcome per model, and an error log when it fails. */
 async function call(body: object) {
+  const { model } = config();
+  const started = performance.now();
+  let outcome = "ok";
+  try {
+    return await send(body);
+  } catch (e) {
+    outcome = e instanceof AiError ? e.kind : "error";
+    log("error", `AI provider call failed (${outcome})`, { model, detail: (e instanceof Error ? e.message : String(e)).slice(0, 300) });
+    throw e;
+  } finally {
+    const attrs = { model, outcome };
+    record("aiProviderCalls", attrs);
+    record("aiProviderDuration", attrs, (performance.now() - started) / 1000);
+  }
+}
+
+async function send(body: object) {
   const { baseUrl, model, key, extra } = config();
   let res: Response;
   // A busy model answers 503 at once; one short retry usually gets through (each try counts toward the free daily quota).
@@ -56,7 +76,7 @@ async function call(body: object) {
         signal: AbortSignal.timeout(60_000),
       });
     } catch (e) {
-      throw new AiError("ЖИ-ге қосылу мүмкін болмады. Интернетті тексеріп, қайта көріңіз.", String(e));
+      throw new AiError("ЖИ-ге қосылу мүмкін болмады. Интернетті тексеріп, қайта көріңіз.", String(e), "network_error");
     }
     if (res.status !== 503 || attempt === 1) break;
     await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
@@ -65,10 +85,10 @@ async function call(body: object) {
     const text = await res.text();
     // The free tier also has a per-day cap; "a minute" would be a false promise then.
     const daily = /per day|PerDay/i.test(text);
-    throw new AiError(daily ? "ЖИ-дің бүгінгі тегін сұрау шегі бітті. Ертең қайта көріңіз немесе мұғалімге хабарлаңыз." : "ЖИ қазір бос емес (сұрау шегі). Бір минуттан кейін қайта көріңіз.", text);
+    throw new AiError(daily ? "ЖИ-дің бүгінгі тегін сұрау шегі бітті. Ертең қайта көріңіз немесе мұғалімге хабарлаңыз." : "ЖИ қазір бос емес (сұрау шегі). Бір минуттан кейін қайта көріңіз.", text, "rate_limited");
   }
-  if (res.status === 401 || res.status === 403) throw new AiError("ЖИ кілті жарамсыз. Әкімші кілтті тексеруі керек.", `${res.status} ${await res.text()}`);
-  if (!res.ok) throw new AiError("ЖИ жауап бермеді. Сәлден кейін қайта көріңіз.", `${res.status} ${await res.text()}`);
+  if (res.status === 401 || res.status === 403) throw new AiError("ЖИ кілті жарамсыз. Әкімші кілтті тексеруі керек.", `${res.status} ${await res.text()}`, "auth_error");
+  if (!res.ok) throw new AiError("ЖИ жауап бермеді. Сәлден кейін қайта көріңіз.", `${res.status} ${await res.text()}`, "http_error");
   return res;
 }
 

@@ -57,7 +57,7 @@ export async function explainWord(_: Explained, form: FormData): Promise<Explain
 
   try {
     const r = isMock() ? { data: mockWord(word), usage: undefined } : await generateJson(WORD_SYSTEM, wordUser(word), WordSchema);
-    await logAiRequest(user.id, r.usage);
+    await logAiRequest(user.id, "dictionary", r.usage);
     if (!r.data.known || !r.data.meaning.trim())
       return { error: `ЖИ «${word}» сөзін сенімді түсіндіре алмады. Жазылуын тексер немесе мұғалімнен сұра.` };
     const meaning = r.data.example.trim() ? `${r.data.meaning.trim()} Мысалы: ${r.data.example.trim()}` : r.data.meaning.trim();

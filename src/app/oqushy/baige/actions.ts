@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { buildQuiz, DAILY } from "@/lib/quiz";
 import { addPoints, dayBefore, quizWorks, today } from "@/lib/queries";
+import { record } from "@/lib/telemetry";
 
 export type QuizResult = { score: number; total: number; gained: number; answers: number[] } | { error: string };
 
@@ -22,6 +23,9 @@ export async function submitQuiz(key: string, seed: string, picks: number[]): Pr
     on conflict (student_id, quiz) do update set best = greatest(quiz_results.best, excluded.best), total = excluded.total, updated_at = now()`;
   // A point for each answer above the previous best: replaying the same quiz pays nothing more.
   const gained = Math.max(0, score - (prev?.best ?? 0));
+  const kind = key === DAILY ? "daily" : "work";
+  record("quizzes", { quiz: kind });
+  record("quizScore", { quiz: kind }, score / qs.length);
   await addPoints(u.id, gained, `quiz:${quiz}`);
   revalidatePath("/oqushy", "layout");
   return { score, total: qs.length, gained, answers: qs.map((q) => q.answer) };
