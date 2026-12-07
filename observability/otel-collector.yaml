@@ -1,0 +1,65 @@
+# OpenTelemetry Collector: the app sends traces, metrics and logs over OTLP; the collector
+# also probes /api/health and turns spans into RED metrics (spanmetrics).
+#   traces  → Tempo          (+ spanmetrics → Prometheus)
+#   metrics → Prometheus     (scrapes :8889)
+#   logs    → Loki           (native OTLP endpoint)
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+      grpc:
+        endpoint: 0.0.0.0:4317
+  httpcheck:
+    targets:
+      - endpoint: ${env:HEALTHCHECK_URL}
+        method: GET
+    collection_interval: 10s
+
+connectors:
+  spanmetrics:
+    histogram:
+      explicit:
+        buckets: [10ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s, 10s]
+    dimensions:
+      - name: http.route
+      - name: http.status_code
+    metrics_flush_interval: 10s
+
+processors:
+  batch:
+    timeout: 2s
+  # Drop bulky process attributes so they do not become Prometheus labels.
+  resource/trim:
+    attributes:
+      - { key: process.command_args, action: delete }
+      - { key: process.command_line, action: delete }
+      - { key: process.executable.path, action: delete }
+      - { key: process.command, action: delete }
+
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: true
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [resource/trim, batch]
+      exporters: [otlp/tempo, spanmetrics]
+    metrics:
+      receivers: [otlp, httpcheck, spanmetrics]
+      processors: [resource/trim, batch]
+      exporters: [prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [resource/trim, batch]
+      exporters: [otlphttp/loki]
