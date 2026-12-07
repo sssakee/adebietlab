@@ -5,6 +5,11 @@ Description: >-
   Elastic IP, so nothing here leaves the AWS Free Tier. A $1 budget alarm warns before any charge.
 
 Parameters:
+  Environment:
+    Type: String
+    Default: production
+    AllowedValues: [development, production]
+    Description: Which image the VM runs (:dev or :prod) and the APP_ENV it reports. Stack name adebietlab-<environment>.
   InstanceType:
     Type: String
     Default: t3.micro
@@ -32,16 +37,16 @@ Resources:
   WebSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: adebietlab - HTTP and HTTPS only (shell access through SSM Session Manager)
+      GroupDescription: !Sub adebietlab ${Environment} - HTTP and HTTPS only (shell access through SSM Session Manager)
       SecurityGroupIngress:
         - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
         - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
-      Tags: [{ Key: Name, Value: adebietlab-web }]
+      Tags: [{ Key: Name, Value: !Sub "adebietlab-${Environment}-web" }]
 
   InstanceRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub adebietlab-instance-${AWS::Region}
+      RoleName: !Sub adebietlab-instance-${Environment}-${AWS::Region}
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -72,15 +77,15 @@ Resources:
       UserData:
         Fn::Base64: !Sub |
           #!/bin/sh
-          curl -fsSL ${BootstrapUrl} | sh > /var/log/adebietlab-bootstrap.log 2>&1
-      Tags: [{ Key: Name, Value: adebietlab }]
+          curl -fsSL ${BootstrapUrl} | ENVIRONMENT=${Environment} sh > /var/log/adebietlab-bootstrap.log 2>&1
+      Tags: [{ Key: Name, Value: !Sub "adebietlab-${Environment}" }, { Key: Environment, Value: !Ref Environment }]
 
   Budget:
     Type: AWS::Budgets::Budget
     Condition: HasEmail
     Properties:
       Budget:
-        BudgetName: adebietlab-1usd
+        BudgetName: !Sub adebietlab-${Environment}-1usd
         BudgetType: COST
         TimeUnit: MONTHLY
         BudgetLimit: { Amount: 1, Unit: USD }

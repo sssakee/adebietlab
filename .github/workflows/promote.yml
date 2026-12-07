@@ -1,0 +1,77 @@
+# Manual promotion: development → production. Actions → "Promote to production" → Run workflow.
+# Promotes the exact image that passed CI/CD and ran in development (no rebuild). An empty
+# `version` takes what development runs now (the newest green commit on main); an older commit
+# is a rollback. The deploy job waits for a reviewer when the `production` environment has
+# required reviewers (Settings → Environments → production).
+name: Promote to production
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Commit to promote (empty = newest green commit on main; an older one = rollback)
+        required: false
+        default: ""
+      reason:
+        description: Why (shown in the run summary)
+        required: false
+        default: ""
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+  actions: read
+
+jobs:
+  verify:
+    name: Check the candidate
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      WANT: ${{ inputs.version }}
+      REASON: ${{ inputs.reason }}
+    steps:
+      - name: Pick the commit and check that CI/CD passed on main
+        id: pick
+        run: |
+          set -eu
+          green() { gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=${1}" --jq '.workflow_runs[].head_sha'; }
+          if [ -z "$WANT" ]; then
+            SHA=$(green 1)
+          else
+            SHA=$(gh api "repos/$REPO/commits/$WANT" --jq .sha)
+            green 100 | grep -qx "$SHA" || { echo "::error::$SHA has no successful CI/CD run on main — it cannot be promoted."; exit 1; }
+          fi
+          [ -n "$SHA" ] || { echo "::error::No green commit on main yet."; exit 1; }
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          CURRENT=$(gh api "repos/$REPO/branches/production" --jq .commit.sha 2>/dev/null || echo "")
+          {
+            echo "## Promote to production"
+            echo "- Candidate: \`$SHA\`"
+            echo "- Production now: \`${CURRENT:-none yet}\`"
+            [ -n "$REASON" ] && echo "- Reason: $REASON"
+            if [ -n "$CURRENT" ] && [ "$CURRENT" != "$SHA" ]; then
+              echo; echo "### Changes"
+              gh api "repos/$REPO/compare/$CURRENT...$SHA" --jq '.status as $s | "Direction: \($s)", (.commits[] | "- \(.sha[0:7]) \(.commit.message | split("\n")[0])")'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: The image exists
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker buildx imagetools inspect "ghcr.io/$REPO:${{ steps.pick.outputs.sha }}" > /dev/null
+
+  production:
+    needs: verify
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: production
+      sha: ${{ needs.verify.outputs.sha }}
+      image_tag: prod
+    secrets: inherit

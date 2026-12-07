@@ -1,0 +1,106 @@
+# Deploys one already-tested commit to one environment. Called by:
+#   ci.yml       → development, automatically after every green push to main
+#   promote.yml  → production, by hand ("Promote to production"), after a reviewer approves
+# One job, so the production environment's approval is asked once. Every target is optional:
+# a step runs only when that environment has the variable/secret it needs (Settings → Environments).
+name: Deploy
+on:
+  workflow_call:
+    inputs:
+      environment: { type: string, required: true }   # development | production
+      sha: { type: string, required: true }
+      image_tag: { type: string, required: true }     # dev | prod
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.sha }} → ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ steps.verify.outputs.url }}
+    permissions:
+      contents: write   # production: move the `production` branch
+      packages: write   # retag the image
+      id-token: write   # AWS / Google Cloud keyless login
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      SHA: ${{ inputs.sha }}
+      IMAGE: ghcr.io/${{ github.repository }}
+      APP_URL: ${{ vars.APP_URL || (inputs.environment == 'production' && 'https://adebietlab.vercel.app' || '') }}
+      RENDER_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.sha }}" }
+
+      - name: Tag the tested image as ${{ inputs.image_tag }}
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:${{ inputs.image_tag }}" "$IMAGE:$SHA"
+          echo "- Image \`$IMAGE:${{ inputs.image_tag }}\` → \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # Git-based hosts (Vercel) build the production branch; main is development.
+      - name: Move the production branch
+        if: inputs.environment == 'production'
+        run: |
+          git push --force origin "$SHA:refs/heads/production"
+          echo "- Branch \`production\` → \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Render
+        if: env.RENDER_HOOK != ''
+        run: curl -fsS -X POST "$RENDER_HOOK&ref=$SHA" && echo "- Render deploy hook called" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Railway
+        if: env.RAILWAY_TOKEN != ''
+        run: npx --yes @railway/cli up --ci --service "${{ vars.RAILWAY_SERVICE || 'adebietlab' }}" --environment "${{ vars.RAILWAY_ENVIRONMENT || inputs.environment }}"
+
+      - name: AWS login
+        if: env.AWS_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      - name: AWS CloudFormation
+        if: env.AWS_ROLE_ARN != ''
+        run: |
+          aws cloudformation deploy --stack-name "adebietlab-$ENVIRONMENT" \
+            --template-file deploy/aws/adebietlab-stack.yaml \
+            --capabilities CAPABILITY_NAMED_IAM --no-fail-on-empty-changeset \
+            --parameter-overrides Environment="$ENVIRONMENT" AlertEmail="${{ vars.ALERT_EMAIL }}"
+          URL=$(aws cloudformation describe-stacks --stack-name "adebietlab-$ENVIRONMENT" --query "Stacks[0].Outputs[?OutputKey=='Url'].OutputValue" --output text)
+          echo "- AWS: $URL" >> "$GITHUB_STEP_SUMMARY"
+          sh deploy/wait-for-version.sh "$URL" "$SHA" 1200
+
+      - name: Google Cloud login
+        if: env.GCP_WIF_PROVIDER != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - uses: hashicorp/setup-terraform@v3
+        if: env.GCP_WIF_PROVIDER != ''
+        with: { terraform_wrapper: false }
+      - name: Google Cloud Terraform
+        if: env.GCP_WIF_PROVIDER != ''
+        env:
+          TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+          TF_VAR_environment: ${{ inputs.environment }}
+        run: |
+          terraform -chdir=deploy/gcp init -input=false -backend-config="bucket=${{ vars.GCP_TF_STATE_BUCKET }}" -backend-config="prefix=adebietlab/$ENVIRONMENT"
+          terraform -chdir=deploy/gcp apply -auto-approve -input=false
+          URL=$(terraform -chdir=deploy/gcp output -raw url)
+          echo "- Google Cloud: $URL" >> "$GITHUB_STEP_SUMMARY"
+          sh deploy/wait-for-version.sh "$URL" "$SHA" 1200
+
+      - name: Verify ${{ inputs.environment }} serves this commit
+        id: verify
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "::notice::No APP_URL for $ENVIRONMENT (Settings → Environments → $ENVIRONMENT → variables) — skipped."
+            exit 0
+          fi
+          echo "url=$APP_URL" >> "$GITHUB_OUTPUT"
+          sh deploy/wait-for-version.sh "$APP_URL" "$SHA" 900
+          echo "- Verified: $APP_URL/api/health reports \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"

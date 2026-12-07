@@ -8,8 +8,10 @@ One Docker image (`Dockerfile`) holds the whole app: the Next.js server (backend
 | Render | Docker web service + free Postgres (Blueprint) | `render.yaml` | CI calls the deploy hook after all tests pass |
 | Railway | Dockerfile service + Postgres plugin | `railway.json` | CI runs `railway up` after all tests pass |
 | Vercel | Native Next.js build (Vercel does not run containers) | `vercel.json` | Vercel Git integration; CI waits until `/api/health` shows the commit |
-| AWS | CloudFormation: one t3.micro EC2 + Docker Compose (Caddy HTTPS + app + Postgres) | `deploy/aws/` | CI pushes the image to GHCR, applies the stack; the VM pulls within 2 min; CI waits for the commit |
-| Google Cloud | Terraform: one e2-micro VM, same stack | `deploy/gcp/` | same as AWS, with `terraform apply` |
+| AWS | CloudFormation: one t3.micro EC2 per environment + Docker Compose (Caddy HTTPS + app + Postgres) | `deploy/aws/` | CI tags the image `:dev` / `:prod` and applies stack `adebietlab-<environment>`; the VM pulls within 2 min; CI waits for the commit |
+| Google Cloud | Terraform: one e2-micro VM per environment, same stack | `deploy/gcp/` | same as AWS, with `terraform apply -var environment=…` |
+
+**Environments:** every green push to `main` deploys to **development**; **production** changes only through the manual *Promote to production* workflow. Each target's credentials live in the GitHub environment they belong to (Settings → Environments → development / production), under the same names as below. Details: [docs/observability.md](../docs/observability.md).
 
 Every deploy job is skipped (with a notice) until its credentials are added, so CI stays green before the accounts exist.
 
@@ -32,7 +34,7 @@ cd e2e && npm install && npx playwright install chromium && npx playwright test
 
 1. render.com → New → **Blueprint** → this repository. It creates the `adebietlab` Docker web service and the `adebietlab-db` PostgreSQL, both on the **free** plan.
 2. Service → Settings → **Deploy Hook** → copy the URL.
-3. GitHub → Settings → Secrets and variables → Actions: secret `RENDER_DEPLOY_HOOK_URL`, variable `RENDER_URL` (e.g. `https://adebietlab.onrender.com`).
+3. GitHub → Settings → Environments → (development or production): secret `RENDER_DEPLOY_HOOK_URL`, variable `APP_URL` (e.g. `https://adebietlab.onrender.com`).
 
 Free limits: the service sleeps after 15 min without traffic (first request takes ~1 min); the free database expires after 30 days.
 
@@ -42,7 +44,7 @@ Railway has no permanent free plan (a one-time trial credit); stay on the trial 
 
 1. railway.com → New Project → **Deploy from Docker Compose**: drag `docker-compose.yml` into the canvas (or: Empty project → + PostgreSQL, + Empty service named `adebietlab`). Do **not** connect the GitHub repo, so only tested commits are deployed.
 2. Service variables: `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `AUTH_SECRET=<openssl rand -hex 32>`, `AI_MOCK=true`. Settings → Networking → Generate Domain.
-3. Account → Tokens → create a **project token**. GitHub: secret `RAILWAY_TOKEN`, variables `RAILWAY_URL` and (if the service is not called `adebietlab`) `RAILWAY_SERVICE`.
+3. Account → Tokens → create a **project token**. GitHub environment: secret `RAILWAY_TOKEN`, variables `APP_URL`, and if needed `RAILWAY_SERVICE` / `RAILWAY_ENVIRONMENT` (Railway's own environments match ours by name).
 
 ## Vercel
 
@@ -60,11 +62,11 @@ aws cloudformation deploy --stack-name adebietlab-github-oidc --template-file de
 aws cloudformation describe-stacks --stack-name adebietlab-github-oidc --query "Stacks[0].Outputs[0].OutputValue" --output text
 ```
 
-GitHub variables: `AWS_ROLE_ARN` (the output above), optional `AWS_REGION` (default `us-east-1`) and `ALERT_EMAIL`. The next push to main creates the `adebietlab` stack; its output `Url` is `https://<ip-with-dashes>.sslip.io` with a Let's Encrypt certificate.
+GitHub environment variables (development and/or production): `AWS_ROLE_ARN` (the output above), optional `AWS_REGION` (default `us-east-1`) and `ALERT_EMAIL`. The next deploy to that environment creates the stack `adebietlab-<environment>`; its output `Url` is `https://<ip-with-dashes>.sslip.io` with a Let's Encrypt certificate. The free tier covers one instance: run production on AWS and development on Google Cloud.
 
-Manual deploy without CI: `aws cloudformation deploy --stack-name adebietlab --template-file deploy/aws/adebietlab-stack.yaml --capabilities CAPABILITY_NAMED_IAM --parameter-overrides AlertEmail=you@example.com`
+Manual deploy without CI: `aws cloudformation deploy --stack-name adebietlab-production --template-file deploy/aws/adebietlab-stack.yaml --capabilities CAPABILITY_NAMED_IAM --parameter-overrides Environment=production AlertEmail=you@example.com`
 
-Clean up: `aws cloudformation delete-stack --stack-name adebietlab && aws cloudformation wait stack-delete-complete --stack-name adebietlab`
+Clean up: `aws cloudformation delete-stack --stack-name adebietlab-production && aws cloudformation wait stack-delete-complete --stack-name adebietlab-production`
 
 ## Google Cloud — Terraform, Free Tier only
 
@@ -75,12 +77,12 @@ Clean up: `aws cloudformation delete-stack --stack-name adebietlab && aws cloudf
 sh deploy/gcp/bootstrap-ci.sh <project-id>     # state bucket + keyless GitHub access; prints 4 variables
 ```
 
-GitHub variables: `GCP_PROJECT_ID`, `GCP_TF_STATE_BUCKET`, `GCP_SERVICE_ACCOUNT`, `GCP_WIF_PROVIDER`. The next push to main runs `terraform apply`; output `url`.
+GitHub environment variables: `GCP_PROJECT_ID`, `GCP_TF_STATE_BUCKET`, `GCP_SERVICE_ACCOUNT`, `GCP_WIF_PROVIDER`. The next deploy to that environment runs `terraform apply` with state prefix `adebietlab/<environment>`; output `url`.
 
-Manual: `cd deploy/gcp && terraform init -backend-config="bucket=<bucket>" && terraform apply -var project_id=<id>` · clean up: `terraform destroy -var project_id=<id>`
+Manual: `cd deploy/gcp && terraform init -backend-config="bucket=<bucket>" -backend-config="prefix=adebietlab/development" && terraform apply -var project_id=<id> -var environment=development` · clean up: `terraform destroy -var project_id=<id> -var environment=development`
 
 ## How the VMs stay current
 
-`deploy/vm/bootstrap.sh` (first boot) installs Docker, adds 1 GB swap, writes `/opt/adebietlab/.env` with random `POSTGRES_PASSWORD` and `AUTH_SECRET`, and starts a systemd timer. Every 2 minutes `update.sh` fetches `deploy/vm/docker-compose.prod.yml` from main and pulls `ghcr.io/sssakee/adebietlab:latest`, which CI publishes only after every test has passed. The image package must be public (GitHub → Packages → adebietlab → Package settings → Change visibility), or put a `read:packages` token into `GHCR_USER`/`GHCR_TOKEN` in `.env` on the VM.
+`deploy/vm/bootstrap.sh` (first boot, `ENVIRONMENT=development|production`) installs Docker, adds 1 GB swap, writes `/opt/adebietlab/.env` with `APP_ENV`, `IMAGE_TAG` (`dev`/`prod`) and random `POSTGRES_PASSWORD` and `AUTH_SECRET`, and starts a systemd timer. Every 2 minutes `update.sh` fetches `deploy/vm/docker-compose.prod.yml` from main and pulls `ghcr.io/sssakee/adebietlab:<IMAGE_TAG>`: `:dev` moves after every green push to main, `:prod` only on promotion. Set `OTEL_EXPORTER_OTLP_ENDPOINT`/`_HEADERS` in `.env` to send telemetry to Grafana Cloud. The image package must be public (GitHub → Packages → adebietlab → Package settings → Change visibility), or put a `read:packages` token into `GHCR_USER`/`GHCR_TOKEN` in `.env` on the VM.
 
 Real AI on a VM: `sudo nano /opt/adebietlab/.env` → `AI_MOCK=false`, `AI_API_KEY=…`; it is applied within 2 minutes.

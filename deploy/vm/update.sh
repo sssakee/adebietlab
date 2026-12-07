@@ -1,6 +1,7 @@
 #!/bin/sh
 # Continuous deployment on the VM: every 2 minutes (systemd timer) fetch the compose config from main,
-# pull ghcr.io/sssakee/adebietlab:latest (pushed by CI after all tests pass) and restart what changed.
+# pull ghcr.io/sssakee/adebietlab:$IMAGE_TAG (:dev after every green main, :prod after a promotion)
+# and restart what changed.
 set -eu
 cd /opt/adebietlab
 RAW=${RAW:-https://raw.githubusercontent.com/sssakee/adebietlab/main/deploy/vm}
