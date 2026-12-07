@@ -30,7 +30,7 @@ test("parses a Grafana webhook into alerts with the rule uid and its query", () 
 test("rule-based investigation calls every tool, then files a report", async () => {
   const [alert] = parseAlerts(PAYLOAD);
   const calls = [];
-  const stub = new Proxy({}, { get: (_, name) => async (args) => (calls.push(name), name === "get_app_health" ? { status: 503, body: '{"ok":false,"db":"down"}' } : { lines: ["2026-12-08 ERROR Health check: database unreachable"] }) });
+  const stub = new Proxy({}, { get: (_, name) => async () => (calls.push(name), name === "get_app_health" ? { status: 503, body: '{"ok":false,"db":"down"}' } : { lines: ["2026-12-08 ERROR Health check: database unreachable"] }) });
   const { report, steps, mode } = await investigate(offline(), alert, stub);
   assert.deepEqual(calls, ["get_app_health", "query_metrics", "query_logs", "read_runbook", "recent_changes"]);
   assert.equal(steps.length, 5);

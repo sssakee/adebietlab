@@ -59,7 +59,7 @@ Every metric carries `env` (development / production).
 | Prometheus name | Labels | Why it matters |
 | --- | --- | --- |
 | `adebietlab_logins_total` | `role` (student/teacher), `result` (ok, new, wrong_secret, unknown_class, locked) | Can students get in? Spikes of failures = PIN guessing |
-| `adebietlab_ai_requests_total` | `feature` (chat, interview, dictionary, creative_feedback, reading_plan) | Student AI use against the daily free quota |
+| `adebietlab_ai_requests_total` | `feature` (students: chat, interview, dictionary, creative_feedback, reading_plan; teachers: task_generator, grading_suggestion) | AI use against the daily free quota |
 | `adebietlab_ai_tokens_total` | `direction` (input/output) | Cost / quota of the AI provider |
 | `adebietlab_ai_provider_calls_total` | `model`, `outcome` (ok, rate_limited, auth_error, network_error, http_error) | Provider health |
 | `adebietlab_ai_provider_duration_seconds` | `model`, `outcome` (histogram) | Provider latency |

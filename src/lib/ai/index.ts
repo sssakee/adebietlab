@@ -6,7 +6,7 @@
 // AI_MOCK=true skips all of this and returns rule-based demo answers.
 import "server-only";
 import type { z } from "zod";
-import { log, record } from "@/lib/telemetry";
+import { log, record } from "../telemetry";
 
 const BASE_URLS: Record<string, string> = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai",

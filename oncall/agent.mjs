@@ -384,7 +384,7 @@ function serve(cfg) {
     .createServer(async (req, res) => {
       const send = (code, body) => res.writeHead(code, { "Content-Type": "application/json" }).end(JSON.stringify(body));
       if (req.method === "GET" && req.url === "/healthz") return send(200, { ok: true, ai: cfg.ai.mock ? "rule-based" : cfg.ai.model });
-      if (req.method === "GET" && req.url === "/incidents") return send(200, incidents.map(({ markdown: _, ...i }) => i));
+      if (req.method === "GET" && req.url === "/incidents") return send(200, incidents.map((i) => ({ ...i, markdown: undefined })));
       if (req.method === "POST" && req.url === "/alert") {
         let raw = "";
         for await (const chunk of req) raw += chunk;

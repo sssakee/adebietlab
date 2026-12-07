@@ -8,7 +8,7 @@ const ENV = process.env.APP_ENV ?? (process.env.NODE_ENV === "production" ? "pro
 
 const COUNTERS = {
   logins: ["adebietlab.logins", "Sign-in attempts by role and result", "{attempt}"],
-  aiRequests: ["adebietlab.ai.requests", "Student AI requests by feature (counted against the daily quota)", "{request}"],
+  aiRequests: ["adebietlab.ai.requests", "AI requests by feature (students' count against their daily quota)", "{request}"],
   aiTokens: ["adebietlab.ai.tokens", "AI tokens used, by direction", "{token}"],
   aiProviderCalls: ["adebietlab.ai.provider.calls", "Calls to the AI provider by model and outcome", "{call}"],
   chatBlocked: ["adebietlab.chat.blocked", "Chat messages stopped by the safety filter", "{message}"],

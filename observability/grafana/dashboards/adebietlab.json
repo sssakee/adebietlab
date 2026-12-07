@@ -335,7 +335,7 @@
     },
     {
       "type": "stat",
-      "title": "Student AI requests (1h)",
+      "title": "AI requests (1h)",
       "description": "",
       "id": 6,
       "datasource": {
@@ -701,7 +701,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Student AI requests per minute by feature",
+      "title": "AI requests per minute by feature",
       "description": "",
       "id": 14,
       "datasource": {
