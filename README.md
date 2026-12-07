@@ -96,6 +96,16 @@ npm run dev                          # http://localhost:3000
 | `npm run ai:works` | әр кітапхана шығармасынан тапсырма жасатып, `docs/works-eval-results.md` жазады |
 | `npm run db:works` | `db/works-update.sql` жасайды: жұмыс істеп тұрған дерекқордағы шығармалар тізімін жаңартады |
 | `npm run smoke` | іске қосылған серверде негізгі сценарийлерді браузермен тексереді |
+| `docker compose up --build` | бүкіл жүйе контейнерде: қолданба (фронтенд + бэкенд, бір образ) + PostgreSQL 16, http://localhost:3000 |
+| `node --test tests/integration/` | интеграциялық тесттер (іске қосылған Compose стегіне) |
+| `cd e2e && npx playwright test` | end-to-end: әр функцияға бөлек Playwright спек (`e2e/tests/`) |
+
+## Docker, CI/CD және басқа деплойлар
+
+- `Dockerfile` — бір образ: Next.js сервері мен оның статикалық фронтенді. Іске қосылғанда дерекқорды күтеді, бос болса схема мен демо деректерді салады.
+- `docker-compose.yml` — қолданба + PostgreSQL.
+- `.github/workflows/ci.yml` — әр push пен PR-да: lint, typecheck, unit (фронтенд + бэкенд), IaC тексеруі, Compose стегінде интеграциялық және e2e тесттер. `main`-ге әр push-тан кейін образ GHCR-ға шығады да, бапталған жерлердің бәріне қайта деплой болады.
+- Render (`render.yaml`), Railway (`railway.json`), AWS CloudFormation (`deploy/aws/`), Google Cloud Terraform (`deploy/gcp/`) — тек тегін деңгей. Толық нұсқаулық: [deploy/README.md](deploy/README.md).
 
 ## Деплой (Vercel + Supabase)
 
