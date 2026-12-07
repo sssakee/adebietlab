@@ -2,8 +2,7 @@
 # this job resolves package-lock.json for package.json and prints it (gzip+base64) into the log.
 name: Resolve package-lock
 on:
-  push:
-    branches-ignore: [main]
+  pull_request:
     paths: [package.json, .github/workflows/lockfile.yml]
 permissions:
   contents: read
