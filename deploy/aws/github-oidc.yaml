@@ -1,0 +1,81 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  One-time setup: lets GitHub Actions of sssakee/adebietlab (branch main only) deploy
+  adebietlab-stack.yaml through OIDC - no long-lived AWS keys in GitHub.
+
+Parameters:
+  Repo:
+    Type: String
+    Default: sssakee/adebietlab
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: false if the account already has token.actions.githubusercontent.com
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  GitHubOidc:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: adebietlab-github-deploy
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${Repo}:ref:refs/heads/main
+      Policies:
+        - PolicyName: deploy-adebietlab-stack
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: cloudformation:*
+                Resource: !Sub arn:aws:cloudformation:*:${AWS::AccountId}:stack/adebietlab/*
+              - Effect: Allow
+                Action: [cloudformation:ValidateTemplate, cloudformation:GetTemplateSummary, ssm:GetParameters, ssm:GetParameter]
+                Resource: "*"
+              # Free-tier sized EC2 only: other instance types are denied below.
+              - Effect: Allow
+                Action: [ec2:Describe*, ec2:RunInstances, ec2:TerminateInstances, ec2:StartInstances, ec2:StopInstances,
+                         ec2:ModifyInstanceAttribute, ec2:CreateTags, ec2:CreateSecurityGroup, ec2:DeleteSecurityGroup,
+                         ec2:AuthorizeSecurityGroupIngress, ec2:RevokeSecurityGroupIngress,
+                         ec2:AuthorizeSecurityGroupEgress, ec2:RevokeSecurityGroupEgress]
+                Resource: "*"
+              - Effect: Deny
+                Action: ec2:RunInstances
+                Resource: arn:aws:ec2:*:*:instance/*
+                Condition:
+                  StringNotEquals:
+                    ec2:InstanceType: [t3.micro, t2.micro]
+              - Effect: Allow
+                Action: [iam:CreateRole, iam:DeleteRole, iam:GetRole, iam:PassRole, iam:AttachRolePolicy, iam:DetachRolePolicy,
+                         iam:TagRole, iam:CreateInstanceProfile, iam:DeleteInstanceProfile, iam:GetInstanceProfile,
+                         iam:AddRoleToInstanceProfile, iam:RemoveRoleFromInstanceProfile]
+                Resource:
+                  - !Sub arn:aws:iam::${AWS::AccountId}:role/adebietlab-instance-*
+                  - !Sub arn:aws:iam::${AWS::AccountId}:instance-profile/adebietlab-*
+              - Effect: Allow
+                Action: budgets:*
+                Resource: !Sub arn:aws:budgets::${AWS::AccountId}:budget/adebietlab-*
+
+Outputs:
+  RoleArn:
+    Description: Put this into GitHub → Settings → Secrets and variables → Actions → Variables → AWS_ROLE_ARN
+    Value: !GetAtt DeployRole.Arn

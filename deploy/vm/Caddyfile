@@ -1,0 +1,5 @@
+# HTTPS for <public-ip-with-dashes>.sslip.io (or DOMAIN_OVERRIDE), certificate from Let's Encrypt.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
