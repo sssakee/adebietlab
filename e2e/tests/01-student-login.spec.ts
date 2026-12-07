@@ -9,7 +9,7 @@ test.describe("Student sign-in", () => {
     await page.fill("#name", "Айару");
     await page.fill("#pin", "0000");
     await page.getByRole("button", { name: "Зертханаға кіру" }).click();
-    await expect(page.getByRole("alert")).toContainText("PIN");
+    await expect(page.getByRole("region", { name: "Оқушы" }).getByRole("alert")).toContainText("PIN");
     await expect(page.locator("#code")).toHaveValue(CLASS_CODE);
     await expect(page.locator("#name")).toHaveValue("Айару");
   });
@@ -20,7 +20,7 @@ test.describe("Student sign-in", () => {
     await page.fill("#name", "Әлия");
     await page.fill("#pin", "1234");
     await page.getByRole("button", { name: "Зертханаға кіру" }).click();
-    await expect(page.getByRole("alert")).toContainText("сынып коды табылмады");
+    await expect(page.getByRole("region", { name: "Оқушы" }).getByRole("alert")).toContainText("сынып коды табылмады");
   });
 
   test("seeded student signs in and signs out", async ({ page }) => {

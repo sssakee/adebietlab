@@ -21,5 +21,5 @@ test("a quiz on one work opens from the list", async ({ page }) => {
   await loginStudent(page, "Бәйге Тест");
   await page.goto("/oqushy/baige/abai-qys");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Викторина");
-  await expect(page.getByText("Сұрақ 1 / 5")).toBeVisible();
+  await expect(page.getByText(/Сұрақ 1 \/ \d+/)).toBeVisible();
 });

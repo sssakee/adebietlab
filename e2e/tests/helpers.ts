@@ -36,6 +36,8 @@ export async function loginTeacher(page: Page) {
 export async function submitSeededAssignment(page: Page) {
   await page.goto("/oqushy/tapsyrmalar");
   await page.locator("main a", { hasText: "кейіптеу" }).first().click();
+  await page.waitForURL(/\/oqushy\/tapsyrmalar\/.+/);
+  if (await page.locator("h2", { hasText: "Нәтижем" }).count()) return; // already submitted (a retried test)
   await page.locator("input[type=text][name^=t_], input:not([type])[name^=t_]").first().fill("сақалды");
   await page.locator("input[type=radio][name^=t_]").nth(1).check();
   const selects = page.locator("select[name^=t_]");

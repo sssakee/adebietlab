@@ -8,8 +8,8 @@ test("student finds a word and adds it to their own dictionary", async ({ page }
   await page.fill("#q", "қырау");
   await page.getByRole("button", { name: "Іздеу" }).click();
   await expect(page.getByRole("heading", { name: "«қырау» бойынша" })).toBeVisible();
-  await page.getByRole("button", { name: "«қырау» сөзін сөздігіме қосу" }).click();
-  const remove = page.getByRole("button", { name: "«қырау» сөзін сөздігімнен алып тастау" });
+  await page.getByRole("region", { name: "«қырау» бойынша" }).getByRole("button", { name: "«қырау» сөзін сөздігіме қосу" }).click();
+  const remove = page.getByRole("region", { name: "Менің сөздігім" }).getByRole("button", { name: "«қырау» сөзін сөздігімнен алып тастау" });
   await expect(remove).toBeVisible();
   await remove.click();
   await expect(remove).toHaveCount(0);

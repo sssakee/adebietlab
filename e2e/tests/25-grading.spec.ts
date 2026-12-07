@@ -9,6 +9,8 @@ test("teacher takes the AI suggestion and saves the grade", async ({ page, brows
 
   await loginTeacher(page);
   await page.goto("/mugalim/natizheler");
+  // pick the seeded «Қыс» task set (the newest assignment may be another one)
+  await page.locator('main a[href*="/mugalim/natizheler?c="]', { hasText: "кейіптеу" }).first().click();
   await page.getByRole("link", { name: "Бағалау" }).first().click();
   await page.getByRole("button", { name: "ЖИ-ден ұсыныс балы" }).click();
   await expect(page.getByText("ЖИ ұсынысы").first()).toBeVisible();
