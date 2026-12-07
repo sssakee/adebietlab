@@ -1,0 +1,42 @@
+# Local / CI stack: the app image (frontend + backend) and PostgreSQL.
+#   docker compose up --build        → http://localhost:3000
+#   docker compose down -v           → stop and delete the database volume
+# Demo data is loaded on the first start: teacher demo@adebietlab.kz / demo1234, class code LAB7QA.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: adebietlab
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d adebietlab"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
+    image: ${APP_IMAGE:-adebietlab:local}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://app:${POSTGRES_PASSWORD:-app}@db:5432/adebietlab
+      AUTH_SECRET: ${AUTH_SECRET:-local-dev-secret-change-me-in-production}
+      AI_MOCK: ${AI_MOCK:-true}
+      AI_PROVIDER: ${AI_PROVIDER:-gemini}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gemini-flash-lite-latest}
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
