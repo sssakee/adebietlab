@@ -97,7 +97,7 @@ npm run dev                          # http://localhost:3000
 | `npm run db:works` | `db/works-update.sql` жасайды: жұмыс істеп тұрған дерекқордағы шығармалар тізімін жаңартады |
 | `npm run smoke` | іске қосылған серверде негізгі сценарийлерді браузермен тексереді |
 | `docker compose up --build` | бүкіл жүйе контейнерде: қолданба (фронтенд + бэкенд, бір образ) + PostgreSQL 16, http://localhost:3000 |
-| `node --test tests/integration/` | интеграциялық тесттер (іске қосылған Compose стегіне) |
+| `node --test tests/integration/*.test.mjs` | интеграциялық тесттер (іске қосылған Compose стегіне) |
 | `cd e2e && npx playwright test` | end-to-end: әр функцияға бөлек Playwright спек (`e2e/tests/`) |
 
 ## Docker, CI/CD және басқа деплойлар

@@ -24,7 +24,7 @@ docker compose down -v             # stop and delete the database
 Tests against the running stack:
 
 ```bash
-npm ci && node --test tests/integration/
+npm ci && node --test tests/integration/*.test.mjs
 cd e2e && npm install && npx playwright install chromium && npx playwright test
 ```
 

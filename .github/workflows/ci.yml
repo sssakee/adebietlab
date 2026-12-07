@@ -73,7 +73,7 @@ jobs:
         run: docker compose up -d --build --wait --wait-timeout 300
       - run: npm ci
       - name: Integration tests
-        run: node --test tests/integration/
+        run: node --test tests/integration/*.test.mjs
       - name: Install Playwright
         working-directory: e2e
         run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium

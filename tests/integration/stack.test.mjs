@@ -1,5 +1,5 @@
 // Integration tests: the running Docker Compose stack (app image + PostgreSQL) end to end over HTTP and SQL.
-//   docker compose up -d --build && node --test tests/integration/
+//   docker compose up -d --build && node --test tests/integration/*.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
