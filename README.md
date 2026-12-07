@@ -107,6 +107,14 @@ npm run dev                          # http://localhost:3000
 - `.github/workflows/ci.yml` — әр push пен PR-да: lint, typecheck, unit (фронтенд + бэкенд), IaC тексеруі, Compose стегінде интеграциялық және e2e тесттер. `main`-ге әр push-тан кейін образ GHCR-ға шығады да, бапталған жерлердің бәріне қайта деплой болады.
 - Render (`render.yaml`), Railway (`railway.json`), AWS CloudFormation (`deploy/aws/`), Google Cloud Terraform (`deploy/gcp/`) — тек тегін деңгей. Толық нұсқаулық: [deploy/README.md](deploy/README.md).
 
+## Орталар, бақылау (observability) және кезекші ЖИ агент
+
+- **Екі орта:** `development` (`main`-ге әр жасыл push автоматты түрде) және `production` (тек қолмен: Actions → **Promote to production**; бос `version` — main-нің соңғы жасыл коммиті, ескі коммит — rollback).
+- **OpenTelemetry:** трейс, метрика, лог (`src/instrumentation*.ts`, `src/lib/telemetry.ts`) → Collector → Prometheus, Tempo, Loki → Grafana. Жергілікті: `docker compose -f docker-compose.yml -f docker-compose.observability.yml up --build`, Grafana — http://localhost:3001.
+- **Метрикалар, дашборд, алерттер:** кіру, ЖИ сұраулары мен қателері, тапсырма, зертхана, викторина; алты алерт ережесі, оның үшеуі «метрика өзгергенде» іске қосылады.
+- **ЖИ кезекші агент** (`oncall/agent.mjs`): алертті алып, денсаулықты, метриканы, логты, runbook пен соңғы өзгерістерді тексеріп, `incident` issue ашады. Алерт сөнгенде жабады.
+- Толығы: [docs/observability.md](docs/observability.md), runbook: [docs/runbook.md](docs/runbook.md).
+
 ## Деплой (Vercel + Supabase)
 
 1. [supabase.com](https://supabase.com) → New project (аймағы: Frankfurt). Ашылған соң **SQL Editor** → `db/supabase.sql` файлының бүкіл мазмұнын қойып → **Run**. Бұл кестелер мен демо деректерді жасайды (файлды `npm run db:setup && npm run db:sql` қайта шығарады).
