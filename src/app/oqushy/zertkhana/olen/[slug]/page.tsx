@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { Check } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { getWork } from "@/lib/queries";
 import { Mascot } from "@/components/Mascot";
@@ -15,11 +14,7 @@ export default async function OlenPage({ params }: PageProps<"/oqushy/zertkhana/
   if (!w?.lab.poem) notFound();
   return (
     <div className="flex flex-col gap-6">
-      <LabHeader kicker="Зертхана құралы · Өлең өлшегіш" title={`${w.author}, «${w.title}» (1-шумақ)`}>
-        <span className="tag gap-1.5 bg-green-soft px-4 py-2 text-sm text-green-ink">
-          <Check className="size-4" aria-hidden="true" /> ЖИ-сіз: ережемен тексеріледі
-        </span>
-      </LabHeader>
+      <LabHeader kicker="Зертхана құралы · Өлең өлшегіш" title={`${w.author}, «${w.title}» (1-шумақ)`} />
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <PoemLab slug={w.slug} lines={w.lab.poem.lines} />
         <div className="flex flex-col gap-6">

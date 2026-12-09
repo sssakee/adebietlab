@@ -94,7 +94,6 @@ export default async function StudentHome() {
         <section aria-labelledby="tools">
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="tools" className="text-2xl font-bold">Зертхана құралдары</h2>
-            <span className="text-sm font-bold text-green-ink">Барлығы ЖИ-сіз жұмыс істейді</span>
           </div>
           <ToolGrid />
         </section>

@@ -16,7 +16,7 @@ export default async function Lab() {
     select slug, title, author, lab from works where lab <> '{}' order by title`;
   return (
     <div className="flex flex-col gap-6">
-      <PageHead title="Зертхана құралдары" sub="Талдау, жаттау және бөлісу құралдары, әдебиет картасы, тарихы мен сөздігі. Талдау құралдары ЖИ-сіз, ережемен жұмыс істейді." quote={QUOTES.olen} />
+      <PageHead title="Зертхана құралдары" sub="Талдау, жаттау және бөлісу құралдары, әдебиет картасы, тарихы мен сөздігі." quote={QUOTES.olen} />
       <ToolGrid />
       <section aria-labelledby="more">
         <h2 id="more" className="mb-4 text-2xl font-bold">Жаттау және бөлісу</h2>

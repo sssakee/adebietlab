@@ -85,7 +85,6 @@ export default async function TeacherHome({ searchParams }: PageProps<"/mugalim"
       <PageHead title="Сынып зертханасы" sub={`${cls.name} сынып · сынып коды: ${cls.join_code}`}>
         <div className="flex flex-wrap items-center gap-3">
           <ClassPicker list={list} current={cls.id} />
-          <span className="tag bg-white/15 px-4 py-2 text-sm text-white">Зертхана құралдары ЖИ-сіз жұмыс істейді</span>
         </div>
       </PageHead>
 
