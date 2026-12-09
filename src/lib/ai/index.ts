@@ -6,6 +6,7 @@
 // AI_MOCK=true skips all of this and returns rule-based demo answers.
 import "server-only";
 import type { z } from "zod";
+import { KZ_STYLE } from "./prompts/style";
 
 const BASE_URLS: Record<string, string> = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -75,12 +76,12 @@ async function call(body: object) {
 /** Asks for JSON and validates it with zod; one retry with the validation error if it does not fit. */
 export async function generateJson<T>(system: string, user: string, schema: z.ZodType<T>): Promise<{ data: T; usage: Usage }> {
   const messages: Msg[] = [
-    { role: "system", content: system },
+    { role: "system", content: `${system}\n\n${KZ_STYLE}` },
     { role: "user", content: user },
   ];
   const usage: Usage = { input_tokens: 0, output_tokens: 0 };
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await call({ messages, response_format: { type: "json_object" }, temperature: 0.4 });
+    const res = await call({ messages, response_format: { type: "json_object" }, temperature: 0.3 });
     const json = await res.json();
     usage.input_tokens += json.usage?.prompt_tokens ?? 0;
     usage.output_tokens += json.usage?.completion_tokens ?? 0;
@@ -105,10 +106,11 @@ export async function generateJson<T>(system: string, user: string, schema: z.Zo
 /** Streams chat text chunks. onDone receives token usage when the provider reports it. */
 export async function streamChat(system: string, history: Msg[], onDone: (u: Usage) => void): Promise<ReadableStream<Uint8Array>> {
   const res = await call({
-    messages: [{ role: "system", content: system }, ...history],
+    messages: [{ role: "system", content: `${system}\n\n${KZ_STYLE}` }, ...history],
     stream: true,
     stream_options: { include_usage: true },
-    temperature: 0.5,
+    // Lower is steadier Kazakh: at 0.5 the answers drifted into calques and broken endings.
+    temperature: 0.3,
   });
   const reader = res.body!.getReader();
   const dec = new TextDecoder();
