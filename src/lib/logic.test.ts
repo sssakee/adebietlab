@@ -3,8 +3,8 @@ import { toCsv } from "./csv";
 import { countSyllables, rhymeScheme, syllabify, syllabifyLine } from "./poem";
 import { compareMap, compareTimeline, levelFor, scoreTask } from "./grading";
 import { checkMessage } from "./safety";
-import { GenerationSchema, TaskSchema } from "./ai/schemas";
-import { mockFeedback, mockGenerate } from "./ai/mock";
+import { GenerationSchema, GradeSchema, TaskSchema } from "./ai/schemas";
+import { mockFeedback, mockGenerate, mockGrade } from "./ai/mock";
 import { DEMO_MATERIAL, QYS_STANZA, WORKS } from "../../scripts/seed-data";
 
 describe("Өлең өлшегіш", () => {
@@ -109,6 +109,16 @@ describe("ЖИ жауабының схемасы", () => {
   it("ашық жауап кері байланысы балл шегінен шықпайды", () => {
     expect(mockFeedback({ answer: "", points: 4 }).suggested_score).toBe(0);
     expect(mockFeedback({ answer: "ұзын жауап ".repeat(80), points: 4 }).suggested_score).toBe(4);
+  });
+
+  it("ЖИ тексеруі әр ашық тапсырмаға балл қояды және жалпы пікір жазады", () => {
+    const g = mockGrade([
+      { n: 1, points: 1, answer: "кейіптеу", score: 1 },
+      { n: 2, points: 4, answer: "", score: null },
+    ]);
+    expect(g.tasks).toEqual([expect.objectContaining({ n: 2, score: 0 })]);
+    expect(g.summary).toContain("1 / 1");
+    expect(GradeSchema.safeParse(g).success).toBe(true);
   });
 });
 

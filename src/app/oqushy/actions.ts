@@ -13,6 +13,7 @@ import { aiUsedToday, logAiRequest, STUDENT_LIMIT } from "@/lib/ai-quota";
 import { CHARACTERS } from "@/lib/characters";
 import { CRITERIA, KIND, MIN_WORDS, words, type CreativeKind } from "@/lib/creative";
 import { checkMessage } from "@/lib/safety";
+import { aiGrade } from "@/lib/ai-grade";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -138,10 +139,13 @@ export async function submitAssignment(assignmentId: string, f: FormData) {
   }
   const [hint] = await sql`select 1 from ai_hints where assignment_id = ${a.id} and student_id = ${u.id}`;
   const hasOpen = tasks.some((t) => t.type === "open");
-  await sql`insert into submissions (assignment_id, student_id, answers, auto_scores, status, used_ai_hint)
+  const [sub] = await sql`insert into submissions (assignment_id, student_id, answers, auto_scores, status, used_ai_hint)
     values (${a.id}, ${u.id}, ${sql.json(answers as never)}, ${sql.json(auto)}, ${hasOpen ? "submitted" : "graded"}, ${!!hint})
-    on conflict do nothing`;
+    on conflict do nothing returning id`;
+  if (!sub) redirect(`/oqushy/tapsyrmalar/${assignmentId}`);
   await addPoints(u.id, POINTS.assignment, "assignment");
+  // The AI checks open answers and writes the feedback at once; if it fails, the teacher grades as before.
+  await aiGrade(sub.id);
   revalidatePath("/oqushy", "layout");
   redirect(`/oqushy/tapsyrmalar/${assignmentId}`);
 }

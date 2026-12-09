@@ -3,6 +3,7 @@ import "./globals.css";
 import { SITE_URL } from "@/lib/site";
 import { SoundEffects } from "@/components/SoundEffects";
 import { BackgroundMusic } from "@/components/Music";
+import { THEME_SCRIPT } from "@/lib/theme";
 
 const description = "5–11 сынып оқушылары мен қазақ әдебиеті мұғалімдеріне арналған зертхана: өлең өлшегіш, кейіпкер картасы, оқиға желісі және ЖИ көмекшісі.";
 
@@ -23,8 +24,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="kk">
+    // suppressHydrationWarning: THEME_SCRIPT sets data-theme before React hydrates.
+    <html lang="kk" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <link rel="preload" href="/fonts/JUZ40-Bold.woff2" as="font" type="font/woff2" crossOrigin="" />
         <link rel="preload" href="/fonts/JUZ40-Medium.woff2" as="font" type="font/woff2" crossOrigin="" />
       </head>

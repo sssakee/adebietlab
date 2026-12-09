@@ -5,6 +5,7 @@ import { NavLink } from "./NavLink";
 import { PageTransition } from "./PageTransition";
 import { SoundToggle } from "./Sfx";
 import { MusicToggle } from "./Music";
+import { ThemeToggle } from "./ThemeToggle";
 import { Tour, TourButton, type TourStep } from "./Tour";
 
 export type NavItem = { href: string; label: string; short?: string; icon: React.ReactNode; exact?: boolean };
@@ -35,8 +36,10 @@ export function Shell({
       </a>
       {/* Phone: one compact bar on top, navigation in a thumb-reach bar at the bottom. */}
       <aside className="card flex shrink-0 items-center justify-between gap-3 p-3 lg:sticky lg:top-6 lg:h-[calc(100dvh-3rem)] lg:w-64 lg:flex-col lg:items-stretch lg:justify-start lg:gap-4 lg:p-5">
-        <div className="min-w-0 px-1 lg:pt-1">
+        {/* The theme switch sits at the very top: next to the logo on a laptop, in the top bar on a phone. */}
+        <div className="flex min-w-0 items-center gap-2 px-1 lg:flex-col lg:items-stretch lg:gap-3 lg:pt-1">
           <Logo subtitle={subtitle} />
+          <ThemeToggle />
         </div>
         <nav aria-label="Негізгі мәзір" className="hidden flex-col gap-1 lg:flex">
           {nav.map((n) => (

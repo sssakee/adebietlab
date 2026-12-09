@@ -73,7 +73,9 @@ create table task_sets (
   status text not null default 'draft' check (status in ('draft', 'approved')),
   ai_generated boolean not null default true,
   ai_note text not null default '',
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  kind text not null default 'lesson' check (kind in ('lesson', 'bzhb', 'tzhb')), -- сабақтық, БЖБ, ТЖБ
+  inclusive boolean not null default false     -- adapted for students with special educational needs
 );
 
 create table tasks (
@@ -115,6 +117,7 @@ create table submissions (
   status text not null default 'submitted' check (status in ('submitted', 'graded')),
   used_ai_hint boolean not null default false,
   submitted_at timestamptz not null default now(),
+  ai_graded boolean not null default false,    -- the AI checked it; false once the teacher saves their own grade
   unique (assignment_id, student_id)
 );
 

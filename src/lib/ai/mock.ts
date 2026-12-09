@@ -1,6 +1,6 @@
 // Deterministic stand-ins for the AI when AI_MOCK=true (no API key needed).
 // They derive tasks from the material with simple rules, so the demo still reflects the input.
-import type { CreativeFeedback, Feedback, Generation, Task, WordExplanation } from "./schemas";
+import type { CreativeFeedback, Feedback, Generation, Grade, Task, WordExplanation } from "./schemas";
 import type { AiMode } from "./prompts/chat";
 
 const DISTRACTORS = ["ғарыш", "компьютер", "мұхит", "пойыз", "телефон"];
@@ -90,6 +90,20 @@ export function mockFeedback(p: { answer: string; points: number }): Feedback {
       score >= p.points
         ? "Жауап толық әрі ойың анық. Мәтіннен тағы бір дәйек қоссаң, тіпті жақсы болады."
         : "Жақсы бастама! Ойыңды мәтіннен нақты мысалмен дәлелдеп, қорытынды сөйлем қос.",
+  };
+}
+
+/** Rule-based stand-in for the AI check: open answers by length, one overall comment from the closed results. */
+export function mockGrade(items: { n: number; points: number; answer: string; score: number | null }[]): Grade {
+  const open = items.filter((t) => t.score === null);
+  const closed = items.filter((t) => t.score !== null);
+  const right = closed.filter((t) => t.score === t.points).length;
+  return {
+    tasks: open.map((t) => {
+      const f = mockFeedback({ answer: t.answer, points: t.points });
+      return { n: t.n, score: f.suggested_score, feedback: f.feedback };
+    }),
+    summary: `Демо режим: бұл ЖИ-сіз ережемен берілген пікір. ${closed.length ? `Дұрыс жауап берген жабық сұрақ: ${right} / ${closed.length}. ` : ""}${right === closed.length ? "Жақсы жұмыс, осылай жалғастыр!" : "Қате кеткен сұрақтардың тақырыбын мәтіннен қайта оқып шық."}`,
   };
 }
 

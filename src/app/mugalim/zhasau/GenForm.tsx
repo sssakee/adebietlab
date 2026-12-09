@@ -2,6 +2,7 @@
 import { useActionState } from "react";
 import { generateTasks } from "../actions";
 import { FilePick } from "@/components/FilePick";
+import { SET_KIND_LABEL, SET_KINDS } from "@/lib/ai/schemas";
 
 export function GenForm({ methods, works }: { methods: { id: string; name: string; description: string; own: boolean }[]; works: { id: string; label: string }[] }) {
   const [state, action, pending] = useActionState(generateTasks, undefined);
@@ -39,6 +40,20 @@ export function GenForm({ methods, works }: { methods: { id: string; name: strin
             ))}
           </div>
         </fieldset>
+        <div>
+          <label htmlFor="kind" className="label">Жұмыс түрі</label>
+          <select id="kind" name="kind" className="field" defaultValue={v.kind || "lesson"}>
+            {SET_KINDS.map((k) => <option key={k} value={k}>{SET_KIND_LABEL[k].full}</option>)}
+          </select>
+          <p className="mt-1 text-xs text-muted">БЖБ мен ТЖБ-да деңгейлер аралас болады, әр тапсырмаға дескриптор жазылады.</p>
+        </div>
+        <label className="chip cursor-pointer items-start gap-3 py-3">
+          <input type="checkbox" name="inclusive" defaultChecked={v.inclusive === "on"} className="mt-1 size-5 shrink-0 accent-primary" />
+          <span>
+            Инклюзивті нұсқа
+            <span className="block text-xs font-medium text-muted">Ерекше білім беру қажеттілігі бар оқушыға: қысқа шарт, аз нұсқа, тірек сөздер мен кеңес.</span>
+          </span>
+        </label>
         <div>
           <label htmlFor="title" className="label">Жинақ атауы</label>
           <input id="title" name="title" maxLength={120} defaultValue={v.title} className="field" placeholder="Мысалы: Абай, «Қыс»: кейіптеу" />

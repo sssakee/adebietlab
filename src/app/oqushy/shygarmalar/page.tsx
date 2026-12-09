@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BookOpen, Search } from "lucide-react";
+import { Search } from "lucide-react";
+import { WorkCover } from "@/components/WorkCover";
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import type { Work } from "@/lib/queries";
@@ -67,11 +68,9 @@ export default async function Library({ searchParams }: PageProps<"/oqushy/shyga
         <ul className="rise grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {works.map((w) => (
             <li key={w.id}>
-              <Link href={`/oqushy/shygarmalar/${w.slug}`} data-nav="forward" className="card flex h-full gap-4 p-5">
-                <span className="tile grid size-14 shrink-0 place-items-center rounded-2xl bg-primary text-on-color" aria-hidden="true">
-                  <BookOpen className="size-7" />
-                </span>
-                <span className="min-w-0">
+              <Link href={`/oqushy/shygarmalar/${w.slug}`} data-nav="forward" className="card flex h-full flex-col gap-4 p-4">
+                <WorkCover slug={w.slug} genre={w.genre} className="h-32 w-full rounded-2xl" />
+                <span className="min-w-0 px-1">
                   <span className="block w-fit text-lg font-bold">«{w.title}»</span>
                   <span className="block text-sm font-medium text-muted">
                     {w.author}

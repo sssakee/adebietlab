@@ -38,6 +38,9 @@ do $$ begin
     alter table app.lab_works add constraint lab_works_kind_check check (kind in ('olen', 'char_map', 'egerde', 'zheli', 'soni', 'hat'));
   end if;
 end $$;
+alter table app.task_sets add column if not exists kind text not null default 'lesson' check (kind in ('lesson', 'bzhb', 'tzhb'));
+alter table app.task_sets add column if not exists inclusive boolean not null default false;
+alter table app.submissions add column if not exists ai_graded boolean not null default false;
 alter table app.points_log enable row level security;
 alter table app.quiz_results enable row level security;
 alter table app.words enable row level security;

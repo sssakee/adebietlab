@@ -57,7 +57,7 @@ export function MicButton({ target }: { target: string }) {
     r.onresult = (e) => {
       for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) append(e.results[i][0].transcript);
     };
-    r.onerror = (e) => e.error !== "aborted" && setError(ERROR[e.error] ?? "Дауысты тану істемеді. Жазып жібер.");
+    r.onerror = (e) => e.error !== "aborted" && setError(ERROR[e.error] ?? "Дауысты тану жұмыс істемеді. Жазып жібер.");
     r.onend = () => {
       setOn(false);
       duckMusic(false);

@@ -3,7 +3,7 @@ import { Sparkles, Trash2 } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { teacherClasses } from "@/lib/teacher";
-import { TASK_TYPE_LABEL } from "@/lib/ai/schemas";
+import { SET_KIND_LABEL, TASK_TYPE_LABEL, type SetKind } from "@/lib/ai/schemas";
 import type { DbTask } from "@/components/TaskFields";
 import { approveSet, assignSet, deleteTask } from "../../actions";
 import { EditTask } from "./EditTask";
@@ -15,7 +15,7 @@ export default async function SetPage({ params }: PageProps<"/mugalim/bank/[id]"
   const u = await requireRole("teacher");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const [set] = await sql<{ id: string; title: string; method: string; grade: number; level: string; status: string; objective: string; material_text: string; ai_generated: boolean; ai_note: string }[]>`
+  const [set] = await sql<{ id: string; title: string; method: string; grade: number; level: string; status: string; objective: string; material_text: string; ai_generated: boolean; ai_note: string; kind: SetKind; inclusive: boolean }[]>`
     select ts.*, m.name as method from task_sets ts join methods m on m.id = ts.method_id where ts.id = ${id} and ts.teacher_id = ${u.id}`;
   if (!set) notFound();
   const tasks = await sql<DbTask[]>`select id, type, prompt, options, answer_key, criteria, points, source_ref from tasks where set_id = ${id} order by position`;
@@ -29,9 +29,11 @@ export default async function SetPage({ params }: PageProps<"/mugalim/bank/[id]"
         <div className="flex flex-wrap gap-2">
           <span className={`tag ${draft ? "bg-gold-soft text-ink" : "bg-green-soft text-green-ink"}`}>{draft ? "Жоба: оқушыларға көрінбейді" : "Бекітілген"}</span>
           {set.ai_generated && <span className="tag gap-1 bg-violet-soft text-violet"><Sparkles className="size-3.5" aria-hidden="true" /> ЖИ көмегімен жасалды</span>}
+          {set.kind !== "lesson" && <span className="tag bg-accent-soft text-primary-dark">{SET_KIND_LABEL[set.kind].full}</span>}
+          {set.inclusive && <span className="tag bg-soft text-ink">Инклюзивті нұсқа</span>}
         </div>
         <h1 className="mt-3 text-3xl font-bold">{set.title}</h1>
-        <p className="mt-1 text-muted">{set.method} · {set.grade}-сынып · {set.level} деңгей · {tasks.length} тапсырма · {total} балл</p>
+        <p className="mt-1 text-muted">{set.method} · {set.grade}-сынып · {set.kind === "lesson" ? `${set.level} деңгей` : "аралас деңгей"} · {tasks.length} тапсырма · {total} балл</p>
         {set.objective && <p className="mt-1 text-muted">Оқу мақсаты: {set.objective}</p>}
         {set.ai_note && <p className="mt-3 rounded-2xl bg-soft p-3 text-sm font-medium">{set.ai_note}</p>}
         <details className="mt-3">
@@ -85,7 +87,7 @@ export default async function SetPage({ params }: PageProps<"/mugalim/bank/[id]"
             <input id="due" name="due_at" type="date" className="field" />
           </div>
           <div>
-            <label htmlFor="ai" className="label">ЖИ көмекші режимі</label>
+            <label htmlFor="ai" className="label">ЖИ көмекшісінің режимі</label>
             <select id="ai" name="ai_mode" className="field" defaultValue="limited">
               <option value="off">ЖИ-сіз</option>
               <option value="limited">Шектеулі ЖИ</option>

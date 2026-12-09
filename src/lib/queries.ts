@@ -155,7 +155,7 @@ export async function addPoints(studentId: string, points: number, reason: strin
 
 export const STATUS = {
   new: { label: "Орындалмаған", cls: "bg-gold-soft text-ink" },
-  submitted: { label: "Тапсырылды", cls: "bg-[#e4efff] text-primary" },
+  submitted: { label: "Тапсырылды", cls: "bg-accent-soft text-primary-dark" },
   graded: { label: "Бағаланды", cls: "bg-green-soft text-green-ink" },
 } as const;
 

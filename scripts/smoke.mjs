@@ -56,9 +56,10 @@ await st.click("button:has-text('Тексеру')"); await st.waitForSelector("t
 const t = await ctx();
 await t.goto(base + "/kiru"); await t.fill("#email", "demo@adebietlab.kz"); await t.fill("#password", "demo1234"); await t.press("#password", "Enter"); await t.waitForURL(/mugalim/);
 await t.click("text=Өткізу"); // teacher tour
-await t.goto(base + "/mugalim/natizheler"); await t.click("text=Бағалау");
-await t.click("text=ЖИ-ден ұсыныс балы"); await t.waitForSelector("text=ЖИ ұсынысы"); log("AI suggestions shown");
-await t.click("text=Бағаны сақтау"); await t.waitForSelector("text=Баға сақталды"); log("graded");
+await t.goto(base + "/mugalim/natizheler"); await t.click("text=ЖИ тексерді");
+await t.waitForSelector("text=ЖИ бағасы"); log("graded by the AI on submit");
+await t.click("text=ЖИ-мен қайта тексеру"); await t.waitForSelector("text=ЖИ жұмысты қайта тексерді"); log("AI re-check");
+await t.click("text=Өзгерісті сақтау"); await t.waitForSelector("text=Баға сақталды"); log("teacher change saved");
 // CSV export
 await t.goto(base + "/mugalim/natizheler");
 const csv = await t.request.get(base + (await t.locator("a:has-text('CSV')").first().getAttribute("href")));

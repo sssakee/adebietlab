@@ -9,6 +9,7 @@ import { Glossed } from "@/components/Glossed";
 import { glossParts } from "@/lib/glossary";
 import { ABAI, SPEAKERS } from "@/lib/personas";
 import { CHARACTERS } from "@/lib/characters";
+import { WorkCover } from "@/components/WorkCover";
 
 export async function generateMetadata({ params }: PageProps<"/oqushy/shygarmalar/[slug]">) {
   const w = await getWork((await params).slug);
@@ -40,6 +41,7 @@ export default async function WorkPage({ params }: PageProps<"/oqushy/shygarmala
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-6">
           <section className="card" aria-labelledby="about">
+            <WorkCover slug={w.slug} genre={w.genre} className="-mx-1 -mt-1 mb-5 h-44 rounded-2xl sm:h-56" />
             <h2 id="about" className="mb-3 text-xl font-bold">Шығарма туралы</h2>
             <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[140px_1fr]">
               <dt className="font-bold text-muted">Авторы</dt>

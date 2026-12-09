@@ -69,3 +69,19 @@ export const CreativeSchema = z.object({
   tip: z.string().max(400).default(""),
 });
 export type CreativeFeedback = z.infer<typeof CreativeSchema>;
+
+/** What a task set is for: a lesson, a unit summative (БЖБ) or a term summative (ТЖБ). */
+export const SET_KINDS = ["lesson", "bzhb", "tzhb"] as const;
+export type SetKind = (typeof SET_KINDS)[number];
+export const SET_KIND_LABEL: Record<SetKind, { short: string; full: string }> = {
+  lesson: { short: "Сабақ", full: "Сабаққа арналған тапсырма" },
+  bzhb: { short: "БЖБ", full: "Бөлім бойынша жиынтық бағалау (БЖБ)" },
+  tzhb: { short: "ТЖБ", full: "Тоқсан бойынша жиынтық бағалау (ТЖБ)" },
+};
+
+/** The AI's check of a whole submission: a score and a comment for each open task, and one overall comment. */
+export const GradeSchema = z.object({
+  tasks: z.array(z.object({ n: z.number().int().min(1), score: z.number().int().min(0), feedback: z.string().min(3).max(600) })),
+  summary: z.string().min(5).max(800),
+});
+export type Grade = z.infer<typeof GradeSchema>;
