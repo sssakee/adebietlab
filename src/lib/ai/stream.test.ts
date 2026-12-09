@@ -28,3 +28,14 @@ test("cleanText drops other scripts the model sometimes mixes into Kazakh", asyn
   expect(cleanText("көз алдыどのように елестейді")).toBe("көз алды елестейді");
   expect(cleanText("Абай «Қыс» өлеңі, 1-шумақ.")).toBe("Абай «Қыс» өлеңі, 1-шумақ.");
 });
+
+test("streamChat fixes a calque split across chunks", async () => {
+  process.env.AI_API_KEY = "test";
+  const sse = ["Сен қалай жұмыс", " жа", "садың? Айты", "шы!"].map((t) => `data: ${JSON.stringify({ choices: [{ delta: { content: t } }] })}\n\n`);
+  const enc = new TextEncoder();
+  const body = new ReadableStream({ start: (c) => (sse.forEach((s) => c.enqueue(enc.encode(s))), c.close()) });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(body)));
+  const { streamChat } = await import("./index");
+  const text = await new Response(await streamChat("sys", [{ role: "user", content: "q" }], () => {})).text();
+  expect(text).toBe("Сен қалай жұмыс істедің? Айтшы!");
+});
