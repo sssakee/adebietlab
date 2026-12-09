@@ -7,6 +7,7 @@
 import "server-only";
 import type { z } from "zod";
 import { KZ_STYLE } from "./prompts/style";
+import { fixKazakh } from "./kz-fix";
 
 const BASE_URLS: Record<string, string> = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -30,7 +31,7 @@ export type Usage = { input_tokens: number; output_tokens: number };
 // The free Flash-Lite model now and then drops a fragment of another script into Kazakh text
 // («көз алдыどのように», «сүзгىسىнен»). Kazakh here is Cyrillic, so those letters are always noise.
 const FOREIGN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Arabic}\p{Script=Thai}\p{Script=Devanagari}]+/gu;
-export const cleanText = (t: string) => t.replace(FOREIGN, "");
+export const cleanText = (t: string) => fixKazakh(t.replace(FOREIGN, ""));
 type Msg = { role: "system" | "user" | "assistant"; content: string };
 
 function config() {
@@ -116,6 +117,7 @@ export async function streamChat(system: string, history: Msg[], onDone: (u: Usa
   const dec = new TextDecoder();
   const enc = new TextEncoder();
   let buf = "";
+  let carry = "";
   const usage: Usage = { input_tokens: 0, output_tokens: 0 };
   return new ReadableStream({
     // Keep reading until something is enqueued: a pull that returns empty-handed is never
@@ -124,6 +126,7 @@ export async function streamChat(system: string, history: Msg[], onDone: (u: Usa
       for (;;) {
         const { done, value } = await reader.read();
         if (done) {
+          if (carry) ctrl.enqueue(enc.encode(carry));
           onDone(usage);
           ctrl.close();
           return;
@@ -142,10 +145,16 @@ export async function streamChat(system: string, history: Msg[], onDone: (u: Usa
               usage.input_tokens = j.usage.prompt_tokens ?? 0;
               usage.output_tokens = j.usage.completion_tokens ?? 0;
             }
-            const delta = cleanText(j.choices?.[0]?.delta?.content ?? "");
-            if (delta) {
-              ctrl.enqueue(enc.encode(delta));
-              sent = true;
+            // Fixes work on whole words and two-word phrases, so the last two words wait for the next chunk.
+            carry = cleanText(carry + (j.choices?.[0]?.delta?.content ?? ""));
+            const cut = carry.search(/\s\S*\s+\S*$/);
+            if (cut > 0) {
+              const delta = carry.slice(0, cut + 1);
+              carry = carry.slice(cut + 1);
+              if (delta) {
+                ctrl.enqueue(enc.encode(delta));
+                sent = true;
+              }
             }
           } catch {
             /* partial or keep-alive line */
