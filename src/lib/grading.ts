@@ -5,7 +5,7 @@ export type Answer = number | number[] | string | Record<string, string> | null 
 
 const norm = (s: string) => s.toLowerCase().replace(/[«»"'.,!?;:]/g, "").replace(/\s+/g, " ").trim();
 
-/** Points for a closed task; null for open tasks (scored by the teacher, AI only suggests). */
+/** Points for a closed task; null for open tasks (the AI scores them, src/lib/ai-grade.ts; the teacher can change it). */
 export function scoreTask(task: Pick<Task, "type" | "answer_key" | "points">, answer: Answer): number | null {
   const key = task.answer_key;
   switch (task.type) {

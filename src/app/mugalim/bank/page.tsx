@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { Muiz } from "@/components/Ornament";
 import { PageHead } from "@/components/PageHead";
+import { SET_KIND_LABEL, type SetKind } from "@/lib/ai/schemas";
 
 export const metadata = { title: "Тапсырмалар банкі" };
 
@@ -13,8 +14,8 @@ export default async function Bank({ searchParams }: PageProps<"/mugalim/bank">)
   const sp = await searchParams;
   const status = FILTERS.some(([v]) => v && v === sp.s) ? String(sp.s) : "";
   const q = (Array.isArray(sp.q) ? sp.q[0] : sp.q ?? "").trim();
-  const sets = await sql<{ id: string; title: string; method: string; grade: number; level: string; status: string; n: number; assigned: number; created: string }[]>`
-    select ts.id, ts.title, m.name as method, ts.grade, ts.level, ts.status, to_char(ts.created_at, 'DD.MM.YYYY') as created,
+  const sets = await sql<{ id: string; title: string; method: string; grade: number; level: string; status: string; kind: SetKind; inclusive: boolean; n: number; assigned: number; created: string }[]>`
+    select ts.id, ts.title, m.name as method, ts.grade, ts.level, ts.status, ts.kind, ts.inclusive, to_char(ts.created_at, 'DD.MM.YYYY') as created,
       (select count(*)::int from tasks where set_id = ts.id) as n,
       (select count(*)::int from assignments where set_id = ts.id) as assigned
     from task_sets ts join methods m on m.id = ts.method_id
@@ -51,9 +52,11 @@ export default async function Bank({ searchParams }: PageProps<"/mugalim/bank">)
                 <span className="flex flex-wrap gap-2">
                   <span className={`tag ${s.status === "approved" ? "bg-green-soft text-green-ink" : "bg-gold-soft text-ink"}`}>{s.status === "approved" ? "Бекітілген" : "Жоба"}</span>
                   <span className="tag bg-violet-soft text-violet">{s.method}</span>
+                  {s.kind !== "lesson" && <span className="tag bg-accent-soft text-primary-dark">{SET_KIND_LABEL[s.kind].short}</span>}
+                  {s.inclusive && <span className="tag bg-soft text-ink">Инклюзивті</span>}
                 </span>
                 <span className="text-lg font-bold">{s.title}</span>
-                <span className="text-sm text-muted">{s.grade}-сынып · {s.level} деңгей · {s.n} тапсырма · {s.created}{s.assigned > 0 && ` · ${s.assigned} сыныпқа берілген`}</span>
+                <span className="text-sm text-muted">{s.grade}-сынып · {s.kind === "lesson" ? `${s.level} деңгей` : "аралас деңгей"} · {s.n} тапсырма · {s.created}{s.assigned > 0 && ` · ${s.assigned} сыныпқа берілген`}</span>
               </Link>
             </li>
           ))}

@@ -18,7 +18,7 @@ export default async function Analytics({ searchParams }: PageProps<"/mugalim/an
     return (
       <div className="card flex flex-col items-start gap-4">
         <h1 className="text-3xl font-bold">Сынып аналитикасы</h1>
-        <p className="text-muted">Аналитика сынып ашылып, оқушылар жұмыс жасағаннан кейін шығады.</p>
+        <p className="text-muted">Аналитика сынып ашылып, оқушылар жұмыс істегеннен кейін шығады.</p>
         <Link href="/mugalim/synyptar" className="btn-primary">Сынып ашу</Link>
       </div>
     );
@@ -103,7 +103,7 @@ export default async function Analytics({ searchParams }: PageProps<"/mugalim/an
       </div>
 
       <section className="card" aria-labelledby="h">
-        <h2 id="h" className="mb-4 text-xl font-bold">Ең көп қателескен тапсырмалар</h2>
+        <h2 id="h" className="mb-4 text-xl font-bold">Ең көп қате жіберілген тапсырмалар</h2>
         {hardest.length ? (
           <ol className="flex flex-col gap-2">
             {hardest.map((t, i) => (

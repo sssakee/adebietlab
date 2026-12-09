@@ -63,49 +63,49 @@
   --radius-card: 24px;
 }
 
-/* Dark mode follows the device setting. Every text/background pair here is ≥ 4.5:1. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-primary: #4d8dff;
-    --color-primary-dark: #8ab6ff;
-    --color-bg: #0a1226;
-    --color-surface: #121d3a;
-    --color-soft: #18264a;
-    --color-accent-soft: #1c3468;
-    --color-sunk: #223f7c;
-    --color-violet-faint: #1c1740;
-    --color-line: #2a3b66;
-    --color-ink: #eaf0ff;
-    --color-muted: #a9b6d6;
-    --color-gold: #ffc21a;
-    --color-gold-2: #ffa31a;
-    --color-gold-soft: #3a2e08;
-    --color-red: #ff5a36;
-    --color-red-ink: #ff8a6e;
-    --color-red-soft: #421910;
-    --color-green: #1fd184;
-    --color-green-ink: #3ee39a;
-    --color-green-soft: #0d3a2a;
-    --color-violet: #a98bff;
-    --color-violet-soft: #2b1f5a;
-    --color-magenta: #ff5fd2;
-    --color-navy: #1d3bb0;
-    --color-navy-deep: #142a85;
-    --color-on-color: #0a1226;
-    --color-muted-line: #6f80a6;
-    --color-node-line: #34497e;
-    --color-primary-edge: #2a55b8;
-    --color-gold-edge: #b07400;
-    --color-hero: #1b3fae;
-    --color-blob-a: #4a22c4;
-    --color-blob-b: #8a1475;
-    --color-blob-c: #10257a;
-  }
+/* Dark mode: the device setting, unless the user picked one with ThemeToggle (data-theme is set before paint in the root layout).
+   Every text/background pair here is ≥ 4.5:1. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-primary: #4d8dff;
+  --color-primary-dark: #8ab6ff;
+  --color-bg: #0a1226;
+  --color-surface: #121d3a;
+  --color-soft: #18264a;
+  --color-accent-soft: #1c3468;
+  --color-sunk: #223f7c;
+  --color-violet-faint: #1c1740;
+  --color-line: #2a3b66;
+  --color-ink: #eaf0ff;
+  --color-muted: #a9b6d6;
+  --color-gold: #ffc21a;
+  --color-gold-2: #ffa31a;
+  --color-gold-soft: #3a2e08;
+  --color-red: #ff5a36;
+  --color-red-ink: #ff8a6e;
+  --color-red-soft: #421910;
+  --color-green: #1fd184;
+  --color-green-ink: #3ee39a;
+  --color-green-soft: #0d3a2a;
+  --color-violet: #a98bff;
+  --color-violet-soft: #2b1f5a;
+  --color-magenta: #ff5fd2;
+  --color-navy: #1d3bb0;
+  --color-navy-deep: #142a85;
+  --color-on-color: #0a1226;
+  --color-muted-line: #6f80a6;
+  --color-node-line: #34497e;
+  --color-primary-edge: #2a55b8;
+  --color-gold-edge: #b07400;
+  --color-hero: #1b3fae;
+  --color-blob-a: #4a22c4;
+  --color-blob-b: #8a1475;
+  --color-blob-c: #10257a;
 }
 
 @layer base {
   html {
-    color-scheme: light dark;
+    color-scheme: light;
     /* faint dot grid: an exercise-book feel without images */
     background:
       radial-gradient(circle, color-mix(in oklab, var(--color-line) 70%, transparent) 1.2px, transparent 1.6px) 0 0 / 22px 22px,

@@ -124,7 +124,7 @@ export default async function TeacherHome({ searchParams }: PageProps<"/mugalim"
             </fieldset>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="ai" className="label">ЖИ көмекші режимі</label>
+                <label htmlFor="ai" className="label">ЖИ көмекшісінің режимі</label>
                 <select id="ai" name="ai_mode" className="field" defaultValue="limited">
                   <option value="off">ЖИ-сіз</option>
                   <option value="limited">Шектеулі ЖИ</option>
@@ -152,7 +152,7 @@ export default async function TeacherHome({ searchParams }: PageProps<"/mugalim"
               ))}
             </ul>
           ) : (
-            <p className="text-muted">Әзірге қате жиналмады. Оқушылар жұмыс жасаған сайын осында шығады.</p>
+            <p className="text-muted">Әзірге қате жиналмады. Оқушылар жұмыс істеген сайын осында шығады.</p>
           )}
           <p className="mt-4 text-xs text-muted">Есеп ережемен шығарылады: оқушы жауабы дұрыс жауаппен салыстырылады.</p>
         </section>

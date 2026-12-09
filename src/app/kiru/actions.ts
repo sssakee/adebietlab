@@ -62,7 +62,7 @@ export async function studentJoin(_: FormState, f: FormData): Promise<FormState>
   const [cls] = await sql`select id from classes where join_code = ${code}`;
   if (!cls) {
     await noteFail([ip]); // guessing class codes counts too
-    return fail("Мұндай сынып коды табылмады. Мұғаліміңнен тексер.", f, ["code", "name"]);
+    return fail("Мұндай сынып коды табылмады. Кодты мұғаліміңнен қайта сұра.", f, ["code", "name"]);
   }
 
   const [existing] = await sql`select p.id, p.pin_hash from profiles p

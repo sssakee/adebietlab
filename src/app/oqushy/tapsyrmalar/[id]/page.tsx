@@ -5,6 +5,7 @@ import { sql } from "@/lib/db";
 import { STATUS, studentAssignments } from "@/lib/queries";
 import { ToolLinks } from "@/components/ToolLinks";
 import { AI_MODE_LABEL } from "@/lib/ai/prompts/chat";
+import { SET_KIND_LABEL, type SetKind } from "@/lib/ai/schemas";
 import { formatAnswer, TaskFields, type DbTask } from "@/components/TaskFields";
 import { submitAssignment } from "@/app/oqushy/actions";
 import { LabHeader } from "../../zertkhana/LabHeader";
@@ -35,19 +36,22 @@ export default async function AssignmentPage({ params }: PageProps<"/oqushy/taps
       </div>
     );
 
-  const [set] = await sql<{ id: string; ai_generated: boolean }[]>`select ts.id, ts.ai_generated from assignments a join task_sets ts on ts.id = a.set_id where a.id = ${id}`;
+  const [set] = await sql<{ id: string; ai_generated: boolean; kind: SetKind; inclusive: boolean }[]>`select ts.id, ts.ai_generated, ts.kind, ts.inclusive from assignments a join task_sets ts on ts.id = a.set_id where a.id = ${id}`;
   const tasks = await sql<DbTask[]>`select id, type, prompt, options, answer_key, criteria, points, source_ref from tasks where set_id = ${set.id} order by position`;
-  const [sub] = await sql<{ answers: Record<string, unknown>; auto_scores: Record<string, number>; teacher_scores: Record<string, number>; feedback: string; used_ai_hint: boolean }[]>`
-    select answers, auto_scores, teacher_scores, feedback, used_ai_hint from submissions where assignment_id = ${id} and student_id = ${u.id}`;
+  const [sub] = await sql<{ answers: Record<string, unknown>; auto_scores: Record<string, number>; teacher_scores: Record<string, number>; ai_suggestions: Record<string, { feedback?: string }>; feedback: string; used_ai_hint: boolean; ai_graded: boolean }[]>`
+    select answers, auto_scores, teacher_scores, ai_suggestions, feedback, used_ai_hint, ai_graded from submissions where assignment_id = ${id} and student_id = ${u.id}`;
 
   return (
     <div className="flex flex-col gap-6">
       {header}
-      {set.ai_generated && (
-        <p className="flex items-center gap-2 text-sm font-bold text-violet">
-          <Sparkles className="size-4" aria-hidden="true" /> ЖИ көмегімен жасалды, мұғалім тексеріп бекітті
-        </p>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {set.kind !== "lesson" && <span className="tag bg-accent-soft text-primary-dark">{SET_KIND_LABEL[set.kind].full}</span>}
+        {set.ai_generated && (
+          <p className="flex items-center gap-2 text-sm font-bold text-violet">
+            <Sparkles className="size-4" aria-hidden="true" /> ЖИ көмегімен жасалды, мұғалім тексеріп бекітті
+          </p>
+        )}
+      </div>
       {sub ? (
         <section className="pop card" aria-labelledby="res">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -61,7 +65,12 @@ export default async function AssignmentPage({ params }: PageProps<"/oqushy/taps
               <Bot className="size-4" aria-hidden="true" /> Кеңеспен орындалды
             </p>
           )}
-          {sub.feedback && <p className="mt-4 rounded-2xl bg-green-soft p-4 font-medium text-green-ink">Мұғалім пікірі: {sub.feedback}</p>}
+          {sub.feedback && (
+            <p className="mt-4 rounded-2xl bg-green-soft p-4 font-medium text-green-ink">
+              {sub.ai_graded ? "ЖИ пікірі" : "Мұғалім пікірі"}: {sub.feedback}
+            </p>
+          )}
+          {sub.ai_graded && <p className="mt-2 text-xs text-muted">Жұмысыңды ЖИ тексерді, мұғалім нәтижені қарап, қажет болса өзгертеді.</p>}
           <ol className="mt-5 flex flex-col gap-3">
             {tasks.map((t, i) => {
               const got = sub.auto_scores[t.id] ?? sub.teacher_scores[t.id];
@@ -74,18 +83,20 @@ export default async function AssignmentPage({ params }: PageProps<"/oqushy/taps
                   <p className={`num mt-1 text-sm font-bold ${got === undefined ? "text-muted" : got === t.points ? "text-green-ink" : "text-red-ink"}`}>
                     {got === undefined ? "Мұғалім тексеріп жатыр" : `${got} / ${t.points} балл`}
                   </p>
+                  {t.type === "open" && sub.ai_suggestions[t.id]?.feedback && <p className="mt-1 text-sm">{sub.ai_graded ? "ЖИ" : "Пікір"}: {sub.ai_suggestions[t.id].feedback}</p>}
                 </li>
               );
             })}
           </ol>
         </section>
       ) : (
-        <form action={submitAssignment.bind(null, id)} className="card flex flex-col gap-8">
+        // The inclusive version gets bigger, roomier text.
+        <form action={submitAssignment.bind(null, id)} className={`card flex flex-col gap-8 ${set.inclusive ? "text-lg leading-relaxed" : ""}`}>
           {tasks.map((t, i) => (
             <TaskFields key={t.id} t={t} n={i + 1} />
           ))}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-            <p className="text-sm text-muted">Жабық сұрақтар бірден тексеріледі, ашық жауапты мұғалім бағалайды.</p>
+            <p className="text-sm text-muted">Тапсырғаннан кейін жұмысыңды ЖИ бірден тексеріп, пікір жазады. Мұғалім нәтижені қарап отырады.</p>
             <Submit className="btn-primary h-14 px-8">Тапсыру</Submit>
           </div>
         </form>

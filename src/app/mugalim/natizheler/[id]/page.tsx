@@ -9,7 +9,7 @@ import { Submit } from "@/components/Submit";
 
 export const metadata = { title: "Бағалау" };
 
-type Sub = { id: string; full_name: string; title: string; class_id: string; assignment_id: string; set_id: string; answers: Record<string, unknown>; auto_scores: Record<string, number>; teacher_scores: Record<string, number>; ai_suggestions: Record<string, { suggested_score: number; feedback: string }>; feedback: string; used_ai_hint: boolean; status: string };
+type Sub = { id: string; full_name: string; title: string; class_id: string; assignment_id: string; set_id: string; answers: Record<string, unknown>; auto_scores: Record<string, number>; teacher_scores: Record<string, number>; ai_suggestions: Record<string, { suggested_score: number; feedback: string }>; feedback: string; used_ai_hint: boolean; status: string; ai_graded: boolean };
 
 export default async function Grade({ params, searchParams }: PageProps<"/mugalim/natizheler/[id]">) {
   const u = await requireRole("teacher");
@@ -38,6 +38,14 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
         {s.used_ai_hint && <span className="tag ml-auto gap-1 bg-violet-soft text-violet"><Bot className="size-4" aria-hidden="true" /> Кеңеспен орындалды</span>}
       </header>
       {sp.ok && <p role="status" className="rounded-2xl bg-green-soft p-3 font-bold text-green-ink">✓ Баға сақталды</p>}
+      {sp.ai && <p role="status" className="rounded-2xl bg-green-soft p-3 font-bold text-green-ink">✓ ЖИ жұмысты қайта тексерді</p>}
+      {s.ai_graded ? (
+        <p className="flex items-center gap-2 rounded-2xl bg-violet-soft p-3 text-sm font-bold text-violet">
+          <Sparkles className="size-4 shrink-0" aria-hidden="true" /> Жұмысты ЖИ тексеріп, балл мен пікір қойды. Оқушы оны көріп тұр. Келіспесеңіз, балды не пікірді өзгертіп сақтаңыз.
+        </p>
+      ) : s.status !== "graded" && (
+        <p className="rounded-2xl bg-gold-soft p-3 text-sm font-bold">ЖИ бұл жұмысты тексере алмады. Қайта тексертіңіз не өзіңіз бағалаңыз.</p>
+      )}
       {sp.err && <p role="alert" className="rounded-2xl bg-red-soft p-3 font-bold text-red-ink">{String(sp.err)}</p>}
 
       {tasks.filter((t) => t.type !== "open").length > 0 && (
@@ -54,11 +62,9 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
         </section>
       )}
 
-      {open.length > 0 && (
-        <form action={suggestScores.bind(null, id)} className="flex justify-end">
-          <Submit className="btn-ghost gap-2"><Sparkles className="size-4 text-violet" aria-hidden="true" /> ЖИ-ден ұсыныс балы мен пікір алу</Submit>
-        </form>
-      )}
+      <form action={suggestScores.bind(null, id)} className="flex justify-end">
+        <Submit className="btn-ghost gap-2"><Sparkles className="size-4 text-violet" aria-hidden="true" /> ЖИ-мен қайта тексеру</Submit>
+      </form>
 
       <form action={saveGrades.bind(null, id)} className="flex flex-col gap-4">
         {open.map((t) => {
@@ -71,9 +77,8 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
               <blockquote className="mt-3 whitespace-pre-wrap rounded-2xl bg-soft p-4">{String(s.answers[t.id] ?? "—")}</blockquote>
               {ai && (
                 <div className="mt-3 rounded-2xl border-2 border-violet-soft p-4 text-sm">
-                  <p className="font-bold text-violet">ЖИ ұсынысы: {ai.suggested_score} / {t.points} балл</p>
+                  <p className="font-bold text-violet">ЖИ бағасы: {ai.suggested_score} / {t.points} балл</p>
                   <p className="mt-1">{ai.feedback}</p>
-                  <p className="mt-1 text-xs text-muted">Бұл тек ұсыныс. Соңғы балды сіз қоясыз.</p>
                 </div>
               )}
               <div className="mt-4 flex items-center gap-3">
@@ -86,10 +91,10 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
           );
         })}
         <section className="card">
-          <label htmlFor="fb" className="label">Оқушыға пікір</label>
+          <label htmlFor="fb" className="label">Оқушыға пікір{s.ai_graded && " (ЖИ жазды)"}</label>
           <textarea id="fb" name="feedback" rows={3} maxLength={1000} defaultValue={s.feedback || (open.map((t) => s.ai_suggestions[t.id]?.feedback).filter(Boolean).join(" "))} className="field" />
           <div className="mt-4 flex justify-end">
-            <Submit className="btn-primary h-14 px-8">Бағаны сақтау</Submit>
+            <Submit className="btn-primary h-14 px-8">{s.ai_graded ? "Өзгерісті сақтау" : "Бағаны сақтау"}</Submit>
           </div>
         </section>
       </form>

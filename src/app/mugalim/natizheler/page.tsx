@@ -8,7 +8,7 @@ import { ClassPicker } from "../ClassPicker";
 
 export const metadata = { title: "Нәтижелер" };
 
-type Row = { student_id: string; full_name: string; sub_id: string | null; status: string | null; used_ai_hint: boolean | null; scores: Record<string, number> | null };
+type Row = { student_id: string; full_name: string; sub_id: string | null; status: string | null; used_ai_hint: boolean | null; ai_graded: boolean | null; scores: Record<string, number> | null };
 
 export default async function Results({ searchParams }: PageProps<"/mugalim/natizheler">) {
   const u = await requireRole("teacher");
@@ -54,7 +54,7 @@ async function TaskTable({ a, classId }: { a: { id: string; set_id: string }; cl
   const [tasks, rows] = await Promise.all([
     sql<{ id: string; type: string; points: number; prompt: string }[]>`select id, type, points, prompt from tasks where set_id = ${a.set_id} order by position`,
     sql<Row[]>`
-    select p.id as student_id, p.full_name, s.id as sub_id, s.status, s.used_ai_hint, (s.auto_scores || s.teacher_scores) as scores
+    select p.id as student_id, p.full_name, s.id as sub_id, s.status, s.used_ai_hint, s.ai_graded, (s.auto_scores || s.teacher_scores) as scores
     from class_members m join profiles p on p.id = m.student_id
     left join submissions s on s.assignment_id = ${a.id} and s.student_id = p.id
     where m.class_id = ${classId} order by p.full_name`,
@@ -104,7 +104,7 @@ async function TaskTable({ a, classId }: { a: { id: string; set_id: string }; cl
                   <td className="text-right">
                     {r.sub_id && (
                       <Link href={`/mugalim/natizheler/${r.sub_id}`} data-nav="forward" className={`tag px-3 py-2 ${r.status === "graded" ? "bg-soft text-ink" : "bg-gold-soft text-ink"}`}>
-                        {r.status === "graded" ? "Қарау" : "Бағалау"}
+                        {r.status !== "graded" ? "Бағалау" : r.ai_graded ? "ЖИ тексерді" : "Қарау"}
                       </Link>
                     )}
                   </td>
@@ -113,7 +113,7 @@ async function TaskTable({ a, classId }: { a: { id: string; set_id: string }; cl
             })}
           </tbody>
         </table>
-        <p className="mt-3 text-xs text-muted">«?» — ашық жауап мұғалім бағасын күтуде. Робот белгісі — оқушы ЖИ кеңесін пайдаланды.</p>
+        <p className="mt-3 text-xs text-muted">Жұмысты ЖИ тапсырылған бойда тексереді, сіз «ЖИ тексерді» батырмасынан қарап, өзгерте аласыз. «?» — ЖИ тексере алмаған ашық жауап, оны өзіңіз бағалайсыз. Робот белгісі — оқушы ЖИ кеңесін пайдаланды.</p>
       </section>
       <section className="card" aria-labelledby="miss">
         <h2 id="miss" className="mb-3 text-xl font-bold">Жиі жіберілген қателер</h2>

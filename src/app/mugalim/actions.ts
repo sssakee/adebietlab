@@ -7,10 +7,10 @@ import { sql } from "@/lib/db";
 import { joinCode } from "@/lib/password";
 import { AiError, generateJson, isMock } from "@/lib/ai";
 import { logAiRequest as logUsage } from "@/lib/ai-quota";
-import { mockFeedback, mockGenerate } from "@/lib/ai/mock";
-import { FeedbackSchema, GenerationSchema, TaskSchema, type Task } from "@/lib/ai/schemas";
+import { mockGenerate } from "@/lib/ai/mock";
+import { aiGrade } from "@/lib/ai-grade";
+import { GenerationSchema, SET_KINDS, TaskSchema, type SetKind, type Task } from "@/lib/ai/schemas";
 import { GENERATE_TASKS_SYSTEM, generateTasksUser } from "@/lib/ai/prompts/generate-tasks";
-import { FEEDBACK_SYSTEM, feedbackUser } from "@/lib/ai/prompts/feedback";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -75,7 +75,7 @@ export async function gradeLabWork(labWorkId: string, classId: string, f: FormDa
 
 export type GenState = { error?: string; values?: Record<string, string> } | undefined;
 const keep = (f: FormData, keys: string[]) => Object.fromEntries(keys.map((k) => [k, str(f, k)]));
-const GEN_FIELDS = ["text", "work_id", "method_id", "title", "objective", "grade", "level", "count"];
+const GEN_FIELDS = ["text", "work_id", "method_id", "title", "objective", "grade", "level", "count", "kind", "inclusive"];
 
 // React 19 resets the form after an action, so a failed attempt hands the fields back;
 // otherwise a teacher would lose a long pasted text to one AI timeout.
@@ -113,6 +113,8 @@ async function generate(_: GenState, f: FormData): Promise<GenState> {
   const level = ["A", "B", "C"].includes(str(f, "level")) ? str(f, "level") : "B";
   const count = Math.min(10, Math.max(1, Number(f.get("count")) || 5));
   const objective = str(f, "objective").slice(0, 300);
+  const kind: SetKind = SET_KINDS.find((k) => k === str(f, "kind")) ?? "lesson";
+  const inclusive = f.get("inclusive") === "on";
 
   let setId: string;
   try {
@@ -122,16 +124,17 @@ async function generate(_: GenState, f: FormData): Promise<GenState> {
 
     let gen;
     if (isMock()) gen = mockGenerate({ methodSlug: method.slug, material, count, level });
+    // ponytail: demo mode ignores БЖБ/ТЖБ and the inclusive version; the real AI follows them.
     else {
-      const r = await generateJson(GENERATE_TASKS_SYSTEM, generateTasksUser({ method: { ...method, instructions: method.example ? `${method.instructions}\nМұғалімнің мысал тапсырмасы (осы үлгіде жаса): ${method.example}` : method.instructions }, grade, level, objective, count, material }), GenerationSchema);
+      const r = await generateJson(GENERATE_TASKS_SYSTEM, generateTasksUser({ method: { ...method, instructions: method.example ? `${method.instructions}\nМұғалімнің мысал тапсырмасы (осы үлгіде жаса): ${method.example}` : method.instructions }, grade, level, objective, count, material, kind, inclusive }), GenerationSchema);
       await logUsage(u.id, r.usage);
       gen = r.data;
     }
     if (gen.insufficient_material && !gen.tasks.length) return { error: `ЖИ: материал жеткіліксіз. ${gen.note}` };
 
     setId = await sql.begin(async (tx) => {
-      const [s] = await tx`insert into task_sets (teacher_id, method_id, work_id, title, material_text, grade, objective, level, ai_note)
-        values (${u.id}, ${method.id}, ${m.workId}, ${(str(f, "title") || m.title).slice(0, 120)}, ${material}, ${grade}, ${objective}, ${level}, ${gen.note}) returning id`;
+      const [s] = await tx`insert into task_sets (teacher_id, method_id, work_id, title, material_text, grade, objective, level, ai_note, kind, inclusive)
+        values (${u.id}, ${method.id}, ${m.workId}, ${(str(f, "title") || m.title).slice(0, 120)}, ${material}, ${grade}, ${objective}, ${level}, ${gen.note}, ${kind}, ${inclusive}) returning id`;
       for (const [i, t] of gen.tasks.entries())
         await tx`insert into tasks (set_id, position, type, prompt, options, answer_key, criteria, points, source_ref)
           values (${s.id}, ${i}, ${t.type}, ${t.prompt}, ${tx.json(t.options)}, ${tx.json(t.answer_key)}, ${t.criteria}, ${t.points}, ${t.source_ref})`;
@@ -227,30 +230,14 @@ async function ownSubmission(teacherId: string, subId: string) {
   return s;
 }
 
+/** Runs the AI check again (or for the first time, if it failed when the student submitted). */
 export async function suggestScores(subId: string) {
   const u = await requireRole("teacher");
-  const s = await ownSubmission(u.id, subId);
-  const open = await sql<{ id: string; prompt: string; criteria: string; points: number }[]>`
-    select id, prompt, criteria, points from tasks where set_id = ${s.set_id} and type = 'open' order by position`;
-  const out: Record<string, unknown> = { ...s.ai_suggestions };
-  try {
-    for (const t of open) {
-      const answer = String(s.answers[t.id] ?? "");
-      let fb;
-      if (isMock()) fb = mockFeedback({ answer, points: t.points });
-      else {
-        const r = await generateJson(FEEDBACK_SYSTEM, feedbackUser({ ...t, answer }), FeedbackSchema);
-        await logUsage(u.id, r.usage);
-        fb = r.data;
-      }
-      out[t.id] = { ...fb, suggested_score: Math.min(t.points, fb.suggested_score) };
-    }
-  } catch (e) {
-    console.error(e);
-    redirect(`/mugalim/natizheler/${subId}?err=${encodeURIComponent(e instanceof AiError ? e.userMessage : "ЖИ қатесі")}`);
-  }
-  await sql`update submissions set ai_suggestions = ${sql.json(out as never)} where id = ${subId}`;
-  revalidatePath(`/mugalim/natizheler/${subId}`);
+  await ownSubmission(u.id, subId);
+  const err = await aiGrade(subId);
+  revalidatePath("/mugalim/natizheler", "layout");
+  if (err) redirect(`/mugalim/natizheler/${subId}?err=${encodeURIComponent(err)}`);
+  redirect(`/mugalim/natizheler/${subId}?ai=1`);
 }
 
 export async function saveGrades(subId: string, f: FormData) {
@@ -258,7 +245,7 @@ export async function saveGrades(subId: string, f: FormData) {
   const s = await ownSubmission(u.id, subId);
   const open = await sql<{ id: string; points: number }[]>`select id, points from tasks where set_id = ${s.set_id} and type = 'open'`;
   const scores = Object.fromEntries(open.map((t) => [t.id, Math.max(0, Math.min(t.points, Number(f.get(`s_${t.id}`)) || 0))]));
-  await sql`update submissions set teacher_scores = ${sql.json(scores)}, feedback = ${str(f, "feedback").slice(0, 1000)}, status = 'graded' where id = ${subId}`;
-  revalidatePath("/mugalim/natizheler");
+  await sql`update submissions set teacher_scores = ${sql.json(scores)}, feedback = ${str(f, "feedback").slice(0, 1000)}, status = 'graded', ai_graded = false where id = ${subId}`;
+  revalidatePath("/mugalim/natizheler", "layout");
   redirect(`/mugalim/natizheler/${subId}?ok=1`);
 }
