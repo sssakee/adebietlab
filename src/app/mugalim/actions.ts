@@ -104,6 +104,14 @@ async function materialFrom(f: FormData): Promise<{ text: string; title: string;
   throw new AiError("Материал беріңіз: файл жүктеңіз, мәтін қойыңыз немесе шығарма таңдаңыз.");
 }
 
+/** The teacher's message for a failed generation; an unexpected error carries its code, so a screenshot is enough to find it in the logs. */
+function failure(e: unknown) {
+  console.error("task generation failed", e);
+  if (e instanceof AiError) return e.userMessage;
+  const code = (e as { code?: string })?.code ?? (e instanceof Error ? e.name : "unknown");
+  return `Күтпеген қате шықты (код: ${String(code).slice(0, 40)}). Қайта көріңіз.`;
+}
+
 type Method = { id: string; slug: string; name: string; description: string; instructions: string; example: string };
 type GenParams = { method: Method; grade: number; level: string; count: number; objective: string; kind: SetKind; inclusive: boolean; final: FinalKind; material: string; workId: string | null; title: string; parentId: string | null };
 
@@ -154,8 +162,7 @@ async function generate(_: GenState, f: FormData): Promise<GenState> {
       parentId: null,
     });
   } catch (e) {
-    console.error(e);
-    return { error: e instanceof AiError ? e.userMessage : "Күтпеген қате шықты. Қайта көріңіз." };
+    return { error: failure(e) };
   }
   if ("error" in r) return r;
   redirect(`/mugalim/bank/${r.id}`);
@@ -176,8 +183,7 @@ export async function makeInclusive(setId: string) {
   try {
     r = await createSet(u.id, { method: s.method, grade: s.grade, level: s.level, count: Math.min(10, Math.max(1, s.n)), objective: s.objective, kind: s.kind, inclusive: true, final: "auto", material: s.material_text, workId: s.work_id, title: s.title, parentId: setId });
   } catch (e) {
-    console.error(e);
-    r = { error: e instanceof AiError ? e.userMessage : "Күтпеген қате шықты. Қайта көріңіз." };
+    r = { error: failure(e) };
   }
   revalidatePath("/mugalim/bank", "layout");
   if ("error" in r) redirect(`/mugalim/bank/${setId}?err=${encodeURIComponent(r.error)}`);

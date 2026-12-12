@@ -196,6 +196,17 @@ const cases: Case[] = [
     },
   },
   {
+    name: "БЖБ 10 тапсырма, кітапханадағы «Қыс» (қысқа материал), соңғысын ЖИ таңдайды",
+    kind: "Тапсырма жасау",
+    expected: "Қате шықпайды: не 10-ға жуық тапсырма, не материал жеткіліксіз деген түсінікті жауап",
+    run: async () => {
+      const t0 = Date.now();
+      const material = `Абай Құнанбайұлы, «Қыс».\n\nАбай қысты ақ киімді, ақ сақалды қарт бейнесінде кейіптеп суреттейді.\n\n${QYS_STANZA.join("\n")}`;
+      const g = await gen("bloom", material, 10, "өлеңді шынайы әсерлендіру", "bzhb", false, "auto");
+      return { actual: `${((Date.now() - t0) / 1000).toFixed(1)} с, ${g.tasks.length} тапсырма, жеткіліксіз: ${g.insufficient_material}; ${g.note.slice(0, 120)}`, pass: isMock() ? null : g.tasks.length > 0 || g.insufficient_material };
+    },
+  },
+  {
     name: "Инклюзивті нұсқа: «Қыс», 4 тапсырма",
     kind: "Тапсырма жасау",
     expected: "Қысқа шарт, нұсқалар 3-тен аспайды",
@@ -347,7 +358,7 @@ async function main() {
           await new Promise((res) => setTimeout(res, 60_000));
           continue;
         }
-        r = { actual: `ҚАТЕ: ${msg.slice(0, 200)}`, pass: false };
+        r = { actual: `ҚАТЕ (${e instanceof Error ? e.name : typeof e}): ${msg.slice(0, 300)}`, pass: false };
       }
     }
     if (!isMock()) await new Promise((res) => setTimeout(res, 4_500));

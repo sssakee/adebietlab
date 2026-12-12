@@ -27,6 +27,8 @@ test("cleanText drops other scripts the model sometimes mixes into Kazakh", asyn
   const { cleanText } = await import("./index");
   expect(cleanText("көз алдыどのように елестейді")).toBe("көз алды елестейді");
   expect(cleanText("Абай «Қыс» өлеңі, 1-шумақ.")).toBe("Абай «Қыс» өлеңі, 1-шумақ.");
+  expect(cleanText("Негізגי бөлім")).toBe("Негіз бөлім");
+  expect(JSON.parse(cleanText('{"a":"а\\u0000б\u0000"}'))).toEqual({ a: "аб" });
 });
 
 test("streamChat fixes a calque split across chunks", async () => {
