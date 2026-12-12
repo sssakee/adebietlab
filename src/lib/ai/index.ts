@@ -30,7 +30,8 @@ export type Usage = { input_tokens: number; output_tokens: number };
 
 // The free Flash-Lite model now and then drops a fragment of another script into Kazakh text
 // («көз алдыどのように», «сүзгىسىнен»). Kazakh here is Cyrillic, so those letters are always noise.
-const FOREIGN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Arabic}\p{Script=Thai}\p{Script=Devanagari}]+/gu;
+// A real БЖБ run also gave «Негізגי» (Hebrew). A NUL, raw or escaped in JSON, is refused by Postgres.
+const FOREIGN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Thai}\p{Script=Devanagari}]+|\u0000|\\u0000/gu;
 export const cleanText = (t: string) => fixKazakh(t.replace(FOREIGN, ""));
 type Msg = { role: "system" | "user" | "assistant"; content: string };
 
