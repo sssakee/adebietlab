@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { compareMap, compareTimeline, PLOT_ELEMENTS, POINTS, scoreTask, type Answer, type Edge } from "@/lib/grading";
-import { addPoints, getWork } from "@/lib/queries";
+import { addPoints, getWork, seesAssignment } from "@/lib/queries";
 import { CreativeSchema, type Task } from "@/lib/ai/schemas";
 import { AiError, generateJson, isMock } from "@/lib/ai";
 import { CREATIVE_SYSTEM, creativeUser } from "@/lib/ai/prompts/creative";
@@ -111,7 +111,7 @@ type DbTask = Task & { id: string };
 export async function submitAssignment(assignmentId: string, f: FormData) {
   const u = await requireRole("student");
   const [a] = await sql`select a.id, a.set_id from assignments a
-    where a.id = ${assignmentId} and a.kind = 'tasks' and a.class_id = ${u.class_id}`;
+    where a.id = ${assignmentId} and a.kind = 'tasks' and a.class_id = ${u.class_id} and ${seesAssignment(u.id)}`;
   if (!a) return;
   const [done] = await sql`select 1 from submissions where assignment_id = ${a.id} and student_id = ${u.id}`;
   if (done) redirect(`/oqushy/tapsyrmalar/${assignmentId}`);

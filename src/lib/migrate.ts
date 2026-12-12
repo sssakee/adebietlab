@@ -40,6 +40,9 @@ do $$ begin
 end $$;
 alter table app.task_sets add column if not exists kind text not null default 'lesson' check (kind in ('lesson', 'bzhb', 'tzhb'));
 alter table app.task_sets add column if not exists inclusive boolean not null default false;
+alter table app.class_members add column if not exists inclusive boolean not null default false;
+alter table app.task_sets add column if not exists parent_id uuid references app.task_sets on delete cascade;
+alter table app.assignments add column if not exists audience text not null default 'all' check (audience in ('all', 'regular', 'inclusive'));
 alter table app.submissions add column if not exists ai_graded boolean not null default false;
 alter table app.points_log enable row level security;
 alter table app.quiz_results enable row level security;

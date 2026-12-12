@@ -30,5 +30,12 @@ test("teacher generates an inclusive БЖБ", async ({ page }) => {
   await page.getByRole("button", { name: "Тапсырма жасау" }).last().click();
   await page.waitForURL(/\/mugalim\/bank\//, { timeout: 45_000 });
   await expect(page.getByText("Бөлім бойынша жиынтық бағалау (БЖБ)")).toBeVisible();
-  await expect(page.getByText("Инклюзивті нұсқа")).toBeVisible();
+  await expect(page.getByText("Инклюзивті нұсқа", { exact: true })).toBeVisible();
+  // the answer key sits under each task, and both sheets download as Word
+  await expect(page.getByText("Дұрыс жауап:").first()).toBeVisible();
+  for (const v of ["oqushy", "mugalim"]) {
+    const r = await page.request.get(`${page.url().split("?")[0]}/zhukteu?f=docx&v=${v}`);
+    expect(r.status()).toBe(200);
+    expect(r.headers()["content-type"]).toContain("wordprocessingml");
+  }
 });

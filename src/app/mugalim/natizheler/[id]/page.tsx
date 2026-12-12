@@ -6,6 +6,8 @@ import { sql } from "@/lib/db";
 import { formatAnswer, type DbTask } from "@/components/TaskFields";
 import { saveGrades, suggestScores } from "../../actions";
 import { Submit } from "@/components/Submit";
+import { AnswerKey } from "@/components/AnswerKey";
+import { answerText } from "@/lib/task-sheet";
 
 export const metadata = { title: "Бағалау" };
 
@@ -54,7 +56,7 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
           <ul className="flex flex-col gap-2">
             {tasks.filter((t) => t.type !== "open").map((t) => (
               <li key={t.id} className="flex flex-wrap justify-between gap-2 rounded-2xl bg-soft p-3 text-sm">
-                <span><b>{t.prompt}</b><br />Жауабы: {formatAnswer(t, s.answers[t.id])}</span>
+                <span><b>{t.prompt}</b><br />Жауабы: {formatAnswer(t, s.answers[t.id])}<br /><span className="text-green-ink">Дұрыс жауап: {answerText(t)}</span></span>
                 <span className={`num font-bold ${s.auto_scores[t.id] === t.points ? "text-green-ink" : "text-red-ink"}`}>{s.auto_scores[t.id] ?? 0} / {t.points}</span>
               </li>
             ))}
@@ -73,7 +75,7 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
             <section key={t.id} className="card">
               <p className="text-xs font-bold text-muted">Ашық жауап · {t.points} балл</p>
               <h2 className="mt-1 text-lg font-bold">{t.prompt}</h2>
-              <p className="mt-1 text-sm text-muted">Критерий: {t.criteria}</p>
+              <AnswerKey t={t} answer={false} />
               <blockquote className="mt-3 whitespace-pre-wrap rounded-2xl bg-soft p-4">{String(s.answers[t.id] ?? "—")}</blockquote>
               {ai && (
                 <div className="mt-3 rounded-2xl border-2 border-violet-soft p-4 text-sm">

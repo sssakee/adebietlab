@@ -27,13 +27,13 @@ export default async function Analytics({ searchParams }: PageProps<"/mugalim/an
 
   const [students, byWork, bySkill, hardest] = await Promise.all([
     sql<Student[]>`
-      with st as (select p.id, p.full_name from class_members m join profiles p on p.id = m.student_id where m.class_id = ${cls.id}),
+      with st as (select p.id, p.full_name, m.inclusive from class_members m join profiles p on p.id = m.student_id where m.class_id = ${cls.id}),
       a as (select * from assignments where class_id = ${cls.id}),
       d as (
         select st.id, a.due_at,
           case when a.kind = 'tasks' then exists (select 1 from submissions s where s.assignment_id = a.id and s.student_id = st.id)
                else exists (select 1 from lab_works l where l.student_id = st.id and l.work_id = a.work_id and l.kind = any(a.lab_tools)) end as ok
-        from st cross join a
+        from st join a on a.audience = 'all' or st.inclusive = (a.audience = 'inclusive')
       )
       select st.id, st.full_name,
         (select count(*) from d where d.id = st.id)::int as assigned,

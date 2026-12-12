@@ -3,7 +3,7 @@ import { sql } from "./db";
 import type { User } from "./auth";
 import type { AiMode } from "./ai/prompts/chat";
 import type { PersonaContext } from "./ai/prompts/persona";
-import { getWork, TOOL_LABEL } from "./queries";
+import { getWork, seesAssignment, TOOL_LABEL } from "./queries";
 import { CHARACTERS } from "./characters";
 import { findSpeaker } from "./personas";
 
@@ -25,7 +25,7 @@ export async function resolveContext(user: User, path: string): Promise<ChatCont
       select a.id, a.ai_mode, ts.title as set_title, w.slug
       from assignments a left join task_sets ts on ts.id = a.set_id
       left join works w on w.id = coalesce(a.work_id, ts.work_id)
-      where a.id = ${task[1]} and a.class_id = ${user.class_id}`;
+      where a.id = ${task[1]} and a.class_id = ${user.class_id} and ${seesAssignment(user.id)}`;
     if (a) {
       const w = a.slug ? await getWork(a.slug) : null;
       return { mode: a.ai_mode, assignmentId: a.id, task: a.set_title ?? undefined, title: w?.title, text: w?.text ?? undefined };

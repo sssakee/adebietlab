@@ -80,6 +80,45 @@ export function mockGenerate(p: { methodSlug: string; material: string; count: n
   };
 }
 
+const LEVEL: Record<Task["type"], string> = {
+  fill_blank: "Білу және түсіну",
+  single_choice: "Білу және түсіну",
+  multiple_choice: "Білу және түсіну",
+  matching: "Қолдану",
+  ordering: "Қолдану",
+  open: "Жоғары деңгей дағдылары",
+};
+
+/**
+ * Demo stand-in for the БЖБ/ТЖБ, essay and inclusive rules the real prompt gives the AI:
+ * descriptor-style criteria, an essay or an analysis at the end, and an easier inclusive version.
+ */
+export function mockAdapt(g: Generation, p: { kind: "lesson" | "bzhb" | "tzhb"; inclusive: boolean; final: "auto" | "essay" | "analysis"; material: string }): Generation {
+  let tasks = g.tasks.map((t) => ({ ...t }));
+  const summative = p.kind !== "lesson";
+  if (summative) {
+    const essay = p.final === "essay" || (p.final === "auto" && sentences(p.material).length >= 6);
+    const last = essay
+      ? { prompt: "Эссе: мәтіннің негізгі ойы бүгінгі өмірге қаншалықты жақын? 80–120 сөзбен жаз. Жоспары: кіріспе, негізгі бөлім (мәтіннен бір дәлел), қорытынды.", criteria: "Тақырыпқа сай өз ойын білдіреді (2), мәтіннен дәлел келтіреді (2), кіріспе, негізгі бөлім, қорытынды сақталған (1), ойы жүйелі, сауатты (1).", points: 6 }
+      : { prompt: "Талдау: автор мәтінде қандай көркемдегіш құралды қолданған? Бір мысал тауып, ол оқырманға қандай әсер беретінін 4–5 сөйлеммен түсіндір.", criteria: "Көркемдегіш құралды атайды (1), мәтіннен мысал келтіреді (2), әсерін түсіндіреді (1).", points: 4 };
+    tasks = [...tasks.filter((t) => t.type !== "open").slice(0, 3), ...tasks.filter((t) => t.type === "open").slice(0, 1), { type: "open", options: [], answer_key: null, source_ref: "бүкіл мәтін", ...last }];
+    tasks = tasks.map((t) => {
+      const parts = t.criteria.match(/\(\d+\)/) ? t.criteria.replace(/\.$/, "").split(/(?<=\(\d+\)),\s*/).map((x) => x.replace(/\s*\((\d+)\)$/, " – $1 балл")) : [`${t.criteria.replace(/\s*—.*$/, "").replace(/\.$/, "")} – ${t.points} балл`];
+      return { ...t, criteria: `Бағалау критерийі: ${t.prompt.split(/[:.?]/)[0].slice(0, 80)}. Ойлау дағдысының деңгейі: ${LEVEL[t.type]}. Дескриптор: ${parts.join("; ")}` };
+    });
+  }
+  if (p.inclusive)
+    tasks = tasks.map((t) => {
+      if (t.type === "single_choice" && typeof t.answer_key === "number") {
+        const keep = [t.answer_key, ...t.options.map((_, i) => i).filter((i) => i !== t.answer_key)].slice(0, 3).sort((a, b) => a - b);
+        return { ...t, options: keep.map((i) => t.options[i]), answer_key: keep.indexOf(t.answer_key), prompt: `${t.prompt} Кеңес: мәтіннің басын қайта оқы.` };
+      }
+      if (t.type === "open") return { ...t, prompt: "Шағын жазба: мәтін саған несімен ұнады? 3 сөйлем жаз. Сөйлем басы: «Маған … ұнады, себебі …», «Мәтінде … деп жазылған», «Мен … деп ойлаймын».", criteria: summative ? "Бағалау критерийі: Мәтін туралы өз ойын жазады. Ойлау дағдысының деңгейі: Жоғары деңгей дағдылары. Дескриптор: өз ойын айтады – 1 балл; мәтіннен бір мысал келтіреді – 1 балл; 3 сөйлем жазады – 1 балл" : "Өз ойын айтады (1), мәтіннен бір мысал келтіреді (1), 3 сөйлем жазады (1).", points: 3 };
+      return { ...t, prompt: `${t.prompt} Кеңес: асықпа, мәтінмен салыстырып тексер.` };
+    });
+  return { ...g, tasks, note: [g.note, summative ? "БЖБ/ТЖБ үлгісі: деңгейлер аралас, әр тапсырмаға дескриптор." : "", p.inclusive ? "Инклюзивті нұсқа: шарты жеңілдетілді, нұсқа азайды, тірек сөздер берілді." : ""].filter(Boolean).join(" ") };
+}
+
 export function mockFeedback(p: { answer: string; points: number }): Feedback {
   const len = p.answer.trim().length;
   if (len < 10) return { suggested_score: 0, feedback: "Жауап тым қысқа. Ойыңды толығырақ жазып, мәтіннен мысал келтір." };

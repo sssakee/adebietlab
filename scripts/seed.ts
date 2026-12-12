@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
 import { hashSecret } from "../src/lib/password";
-import { mockGenerate } from "../src/lib/ai/mock";
+import { mockAdapt, mockGenerate } from "../src/lib/ai/mock";
 import { WORKS, METHODS, DEMO_MATERIAL } from "./seed-data";
 
 const sql = postgres(process.env.DATABASE_URL ?? "postgres://app:app@localhost:5432/adebietlab", {
@@ -47,6 +47,19 @@ async function main() {
     await sql`insert into app.tasks (set_id, position, type, prompt, options, answer_key, criteria, points, source_ref)
       values (${set.id}, ${i}, ${t.type}, ${t.prompt}, ${sql.json(t.options)}, ${sql.json(t.answer_key)}, ${t.criteria}, ${t.points}, ${t.source_ref})`;
   await sql`insert into app.assignments (class_id, kind, set_id, due_at, ai_mode) values (${cls.id}, 'tasks', ${set.id}, ${nextFriday}, 'limited')`;
+
+  // БЖБ with its inclusive version; Дана is marked inclusive, so she gets the version and the others the main set.
+  await sql`update app.class_members set inclusive = true where student_id = ${students["Дана"]}`;
+  const sets: string[] = [];
+  for (const inclusive of [false, true]) {
+    const g = mockAdapt(mockGenerate({ methodSlug: "bloom", material: DEMO_MATERIAL, count: 6, level: "B" }), { kind: "bzhb", inclusive, final: "analysis", material: DEMO_MATERIAL });
+    const [b] = await sql`insert into app.task_sets (teacher_id, method_id, work_id, title, material_text, grade, objective, level, status, ai_note, kind, inclusive, parent_id)
+      values (${teacher.id}, ${bloom.id}, ${qys.id}, 'Абай, «Қыс»: 1-бөлім бойынша БЖБ', ${DEMO_MATERIAL}, 7, 'Өлеңдегі көркемдегіш құралдарды табу және олардың рөлін түсіндіру', 'B', 'approved', ${g.note}, 'bzhb', ${inclusive}, ${sets[0] ?? null}) returning id`;
+    for (const [i, t] of g.tasks.entries())
+      await sql`insert into app.tasks (set_id, position, type, prompt, options, answer_key, criteria, points, source_ref)
+        values (${b.id}, ${i}, ${t.type}, ${t.prompt}, ${sql.json(t.options)}, ${sql.json(t.answer_key)}, ${t.criteria}, ${t.points}, ${t.source_ref})`;
+    sets.push(b.id);
+  }
 
   // Some lab progress so the dashboards are not empty.
   const lab = (student: string, work: string, kind: string, data: object, result: object, shared = false) =>

@@ -2,13 +2,13 @@
 import { useActionState } from "react";
 import { generateTasks } from "../actions";
 import { FilePick } from "@/components/FilePick";
-import { SET_KIND_LABEL, SET_KINDS } from "@/lib/ai/schemas";
+import { FINAL_KINDS, FINAL_LABEL, SET_KIND_LABEL, SET_KINDS } from "@/lib/ai/schemas";
 
 export function GenForm({ methods, works }: { methods: { id: string; name: string; description: string; own: boolean }[]; works: { id: string; label: string }[] }) {
   const [state, action, pending] = useActionState(generateTasks, undefined);
   const v = state?.values ?? {};
   return (
-    <form action={action} key={JSON.stringify(v)} className="grid gap-6 xl:grid-cols-[1fr_380px]">
+    <form action={action} key={JSON.stringify(v)} className="group/gen grid gap-6 xl:grid-cols-[1fr_380px]">
       <section className="card flex flex-col gap-5" aria-labelledby="mat">
         <h2 id="mat" className="text-xl font-bold">1. Материал</h2>
         <FilePick id="file" name="file" accept=".txt,.docx" label="Файл жүктеу (TXT, DOCX, 10 МБ-қа дейін)" />
@@ -46,6 +46,14 @@ export function GenForm({ methods, works }: { methods: { id: string; name: strin
             {SET_KINDS.map((k) => <option key={k} value={k}>{SET_KIND_LABEL[k].full}</option>)}
           </select>
           <p className="mt-1 text-xs text-muted">БЖБ мен ТЖБ-да деңгейлер аралас болады, әр тапсырмаға дескриптор жазылады.</p>
+        </div>
+        {/* Only for БЖБ/ТЖБ; CSS hides it for a lesson set, so the select stays uncontrolled. */}
+        <div className="group-has-[#kind>option[value=lesson]:checked]/gen:hidden">
+          <label htmlFor="final" className="label">Соңғы тапсырма</label>
+          <select id="final" name="final" className="field" defaultValue={v.final || "auto"}>
+            {FINAL_KINDS.map((k) => <option key={k} value={k}>{FINAL_LABEL[k]}</option>)}
+          </select>
+          <p className="mt-1 text-xs text-muted">Проза не кең тақырыпты мәтінге эссе лайық, өлең не шағын үзіндіге талдау тапсырмасы. «ЖИ таңдасын» десеңіз, себебін жинақтың басында жазады.</p>
         </div>
         <label className="chip cursor-pointer items-start gap-3 py-3">
           <input type="checkbox" name="inclusive" defaultChecked={v.inclusive === "on"} className="mt-1 size-5 shrink-0 accent-primary" />

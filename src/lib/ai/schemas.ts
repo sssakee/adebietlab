@@ -79,6 +79,11 @@ export const SET_KIND_LABEL: Record<SetKind, { short: string; full: string }> = 
   tzhb: { short: "ТЖБ", full: "Тоқсан бойынша жиынтық бағалау (ТЖБ)" },
 };
 
+/** How a БЖБ/ТЖБ ends: an essay, an analysis task, or whichever the material suits. */
+export const FINAL_KINDS = ["auto", "essay", "analysis"] as const;
+export type FinalKind = (typeof FINAL_KINDS)[number];
+export const FINAL_LABEL: Record<FinalKind, string> = { auto: "ЖИ материалға қарай таңдасын", essay: "Эссе", analysis: "Мәтінді талдау тапсырмасы" };
+
 /** The AI's check of a whole submission: a score and a comment for each open task, and one overall comment. */
 export const GradeSchema = z.object({
   tasks: z.array(z.object({ n: z.number().int().min(1), score: z.number().int().min(0), feedback: z.string().min(3).max(600) })),
