@@ -30,7 +30,8 @@ create table classes (
 create table class_members (
   class_id uuid not null references classes on delete cascade,
   student_id uuid not null references profiles on delete cascade,
-  primary key (class_id, student_id)
+  primary key (class_id, student_id),
+  inclusive boolean not null default false  -- the teacher marked this student as needing the inclusive version
 );
 
 create table works (
@@ -75,7 +76,8 @@ create table task_sets (
   ai_note text not null default '',
   created_at timestamptz not null default now(),
   kind text not null default 'lesson' check (kind in ('lesson', 'bzhb', 'tzhb')), -- сабақтық, БЖБ, ТЖБ
-  inclusive boolean not null default false     -- adapted for students with special educational needs
+  inclusive boolean not null default false,    -- adapted for students with special educational needs
+  parent_id uuid references task_sets on delete cascade  -- an inclusive version points at the set it adapts
 );
 
 create table tasks (
@@ -102,6 +104,8 @@ create table assignments (
   due_at date,
   ai_mode text not null default 'limited' check (ai_mode in ('off', 'limited', 'full')),
   created_at timestamptz not null default now(),
+  -- who sees it: everyone, or (when the set has an inclusive version) only the regular / only the inclusive students
+  audience text not null default 'all' check (audience in ('all', 'regular', 'inclusive')),
   check ((kind = 'tasks' and set_id is not null) or (kind = 'lab' and work_id is not null))
 );
 

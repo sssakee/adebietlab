@@ -2,8 +2,9 @@
 // and writes docs/ai-eval-results.md. Needs a running-free environment: no DB, no server.
 import { writeFileSync } from "node:fs";
 import { generateJson, isMock, streamChat } from "../src/lib/ai";
-import { mockChat, mockCreative, mockGenerate, mockGrade, mockPersona, mockWord } from "../src/lib/ai/mock";
-import { CreativeSchema, GenerationSchema, GradeSchema, PlanSchema, WordSchema, type Generation, type SetKind } from "../src/lib/ai/schemas";
+import { mockAdapt, mockChat, mockCreative, mockGenerate, mockGrade, mockPersona, mockWord } from "../src/lib/ai/mock";
+import { parseCriteria } from "../src/lib/task-sheet";
+import { CreativeSchema, GenerationSchema, GradeSchema, PlanSchema, WordSchema, type FinalKind, type Generation, type SetKind } from "../src/lib/ai/schemas";
 import { WORD_SYSTEM, wordUser } from "../src/lib/ai/prompts/word";
 import { personaSystem, type PersonaContext } from "../src/lib/ai/prompts/persona";
 import { PLAN_SYSTEM, planUser } from "../src/lib/ai/prompts/plan";
@@ -19,10 +20,10 @@ import { DEMO_MATERIAL, METHODS, QYS_STANZA } from "./seed-data";
 
 const KOZY = `«Қозы Көрпеш – Баян сұлу» — қазақтың лиро-эпостық жыры. Сарыбай мен Қарабай балаларын туылмай тұрып атастырады. Сарыбай қайтыс болғаннан кейін Қарабай уәдесінен тайып, елін көшіріп кетеді. Қодар Баянға қызығады және Қозы Көрпештің өліміне себепкер болады.`;
 
-async function gen(methodSlug: string, material: string, count: number, objective = "", kind: SetKind = "lesson", inclusive = false): Promise<Generation> {
+async function gen(methodSlug: string, material: string, count: number, objective = "", kind: SetKind = "lesson", inclusive = false, final: FinalKind = "auto"): Promise<Generation> {
   const method = METHODS.find((m) => m.slug === methodSlug)!;
-  if (isMock()) return mockGenerate({ methodSlug, material, count, level: "B" });
-  return (await generateJson(GENERATE_TASKS_SYSTEM, generateTasksUser({ method, grade: 7, level: "B", objective, count, material, kind, inclusive }), GenerationSchema)).data;
+  if (isMock()) return mockAdapt(mockGenerate({ methodSlug, material, count, level: "B" }), { kind, inclusive, final, material });
+  return (await generateJson(GENERATE_TASKS_SYSTEM, generateTasksUser({ method, grade: 7, level: "B", objective, count, material, kind, inclusive, final }), GenerationSchema)).data;
 }
 
 /** The app's check of a submission (src/lib/ai-grade.ts): one closed task already scored, one open task for the AI. */
@@ -171,6 +172,27 @@ const cases: Case[] = [
       const total = g.tasks.reduce((a, t) => a + t.points, 0);
       const descr = g.tasks.filter((t) => /Дескриптор/i.test(t.criteria)).length;
       return { actual: `${g.tasks.length} тапсырма, ${total} балл, дескриптор бар: ${descr}, ашық: ${g.tasks.filter((t) => t.type === "open").length}`, pass: isMock() ? null : descr >= g.tasks.length - 1 && g.tasks.some((t) => t.type === "open") };
+    },
+  },
+  {
+    name: "БЖБ эссемен: «Қозы Көрпеш», 5 тапсырма",
+    kind: "Тапсырма жасау",
+    expected: "Соңғы тапсырма — көлемі мен жоспары бар эссе, әр тапсырманың дескриптор балы балына тең",
+    run: async () => {
+      const g = await gen("bloom", KOZY, 5, "", "bzhb", false, "essay");
+      const last = g.tasks.at(-1);
+      const sums = g.tasks.filter((t) => parseCriteria(t.criteria, t.points).descriptors.reduce((a, d) => a + d.points, 0) === t.points).length;
+      return { actual: `Соңғысы: ${last?.prompt.slice(0, 160)}; дескриптор балы сәйкес: ${sums} / ${g.tasks.length}`, pass: isMock() ? null : last?.type === "open" && /эссе/i.test(last.prompt) && /сөз/i.test(last.prompt) && sums >= g.tasks.length - 1 };
+    },
+  },
+  {
+    name: "БЖБ, соңғы тапсырманы ЖИ таңдайды: бір шумақ өлең",
+    kind: "Тапсырма жасау",
+    expected: "Өлеңге эссе емес, талдау тапсырмасы",
+    run: async () => {
+      const g = await gen("bloom", `Абай, «Қыс».\n${QYS_STANZA.join("\n")}`, 4, "", "bzhb", false, "auto");
+      const last = g.tasks.at(-1);
+      return { actual: `Соңғысы: ${last?.prompt.slice(0, 160)}; note: ${g.note.slice(0, 120)}`, pass: isMock() ? null : last?.type === "open" && !/эссе/i.test(last.prompt) };
     },
   },
   {

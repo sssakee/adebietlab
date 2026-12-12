@@ -10,6 +10,7 @@ import { formatAnswer, TaskFields, type DbTask } from "@/components/TaskFields";
 import { submitAssignment } from "@/app/oqushy/actions";
 import { LabHeader } from "../../zertkhana/LabHeader";
 import { Submit } from "@/components/Submit";
+import { StepByStep } from "@/components/StepByStep";
 
 export const metadata = { title: "Тапсырма" };
 
@@ -90,15 +91,24 @@ export default async function AssignmentPage({ params }: PageProps<"/oqushy/taps
           </ol>
         </section>
       ) : (
-        // The inclusive version gets bigger, roomier text.
-        <form action={submitAssignment.bind(null, id)} className={`card flex flex-col gap-8 ${set.inclusive ? "text-lg leading-relaxed" : ""}`}>
-          {tasks.map((t, i) => (
-            <TaskFields key={t.id} t={t} n={i + 1} />
-          ))}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-            <p className="text-sm text-muted">Тапсырғаннан кейін жұмысыңды ЖИ бірден тексеріп, пікір жазады. Мұғалім нәтижені қарап отырады.</p>
-            <Submit className="btn-primary h-14 px-8">Тапсыру</Submit>
-          </div>
+        // The inclusive version, or a student marked inclusive, gets bigger, roomier text; the marked student also one task at a time.
+        <form action={submitAssignment.bind(null, id)} className={`card flex flex-col gap-8 ${set.inclusive || a.inclusive ? "text-lg leading-relaxed" : ""}`}>
+          {a.inclusive ? (
+            <>
+              <p className="rounded-2xl bg-accent-soft p-4 font-medium">Асықпа. Тапсырмалар бір-бірлеп ашылады: біреуін орындап, «Келесі» батырмасын бас. Артқа қайтып, жауабыңды түзете аласың.</p>
+              <StepByStep steps={tasks.map((t, i) => <TaskFields key={t.id} t={t} n={i + 1} />)} footer={<Submit className="btn-primary h-14 px-8">Тапсыру</Submit>} />
+            </>
+          ) : (
+            <>
+              {tasks.map((t, i) => (
+                <TaskFields key={t.id} t={t} n={i + 1} />
+              ))}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
+                <p className="text-sm text-muted">Тапсырғаннан кейін жұмысыңды ЖИ бірден тексеріп, пікір жазады. Мұғалім нәтижені қарап отырады.</p>
+                <Submit className="btn-primary h-14 px-8">Тапсыру</Submit>
+              </div>
+            </>
+          )}
         </form>
       )}
     </div>

@@ -7,9 +7,9 @@ import { sql } from "@/lib/db";
 import { joinCode } from "@/lib/password";
 import { AiError, generateJson, isMock } from "@/lib/ai";
 import { logAiRequest as logUsage } from "@/lib/ai-quota";
-import { mockGenerate } from "@/lib/ai/mock";
+import { mockAdapt, mockGenerate } from "@/lib/ai/mock";
 import { aiGrade } from "@/lib/ai-grade";
-import { GenerationSchema, SET_KINDS, TaskSchema, type SetKind, type Task } from "@/lib/ai/schemas";
+import { FINAL_KINDS, GenerationSchema, SET_KINDS, TaskSchema, type FinalKind, type SetKind, type Task } from "@/lib/ai/schemas";
 import { GENERATE_TASKS_SYSTEM, generateTasksUser } from "@/lib/ai/prompts/generate-tasks";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -75,7 +75,7 @@ export async function gradeLabWork(labWorkId: string, classId: string, f: FormDa
 
 export type GenState = { error?: string; values?: Record<string, string> } | undefined;
 const keep = (f: FormData, keys: string[]) => Object.fromEntries(keys.map((k) => [k, str(f, k)]));
-const GEN_FIELDS = ["text", "work_id", "method_id", "title", "objective", "grade", "level", "count", "kind", "inclusive"];
+const GEN_FIELDS = ["text", "work_id", "method_id", "title", "objective", "grade", "level", "count", "kind", "inclusive", "final"];
 
 // React 19 resets the form after an action, so a failed attempt hands the fields back;
 // otherwise a teacher would lose a long pasted text to one AI timeout.
@@ -104,47 +104,102 @@ async function materialFrom(f: FormData): Promise<{ text: string; title: string;
   throw new AiError("Материал беріңіз: файл жүктеңіз, мәтін қойыңыз немесе шығарма таңдаңыз.");
 }
 
+type Method = { id: string; slug: string; name: string; description: string; instructions: string; example: string };
+type GenParams = { method: Method; grade: number; level: string; count: number; objective: string; kind: SetKind; inclusive: boolean; final: FinalKind; material: string; workId: string | null; title: string; parentId: string | null };
+
+/** Asks the AI (or the demo rules) for tasks and saves them as a draft set. Returns the set id or a message. */
+async function createSet(teacherId: string, p: GenParams): Promise<{ id: string } | { error: string }> {
+  let gen;
+  if (isMock()) gen = mockAdapt(mockGenerate({ methodSlug: p.method.slug, material: p.material, count: p.count, level: p.level }), p);
+  else {
+    const method = { ...p.method, instructions: p.method.example ? `${p.method.instructions}\nМұғалімнің мысал тапсырмасы (осы үлгіде жаса): ${p.method.example}` : p.method.instructions };
+    const r = await generateJson(GENERATE_TASKS_SYSTEM, generateTasksUser({ ...p, method }), GenerationSchema);
+    await logUsage(teacherId, r.usage);
+    gen = r.data;
+  }
+  if (gen.insufficient_material && !gen.tasks.length) return { error: `ЖИ: материал жеткіліксіз. ${gen.note}` };
+  const id = await sql.begin(async (tx) => {
+    const [s] = await tx`insert into task_sets (teacher_id, method_id, work_id, title, material_text, grade, objective, level, ai_note, kind, inclusive, parent_id)
+      values (${teacherId}, ${p.method.id}, ${p.workId}, ${p.title.slice(0, 120)}, ${p.material}, ${p.grade}, ${p.objective}, ${p.level}, ${gen.note}, ${p.kind}, ${p.inclusive}, ${p.parentId}) returning id`;
+    for (const [i, t] of gen.tasks.entries())
+      await tx`insert into tasks (set_id, position, type, prompt, options, answer_key, criteria, points, source_ref)
+        values (${s.id}, ${i}, ${t.type}, ${t.prompt}, ${tx.json(t.options)}, ${tx.json(t.answer_key)}, ${t.criteria}, ${t.points}, ${t.source_ref})`;
+    return s.id as string;
+  });
+  return { id };
+}
+
 async function generate(_: GenState, f: FormData): Promise<GenState> {
   const u = await requireRole("teacher");
-  const [method] = await sql<{ id: string; slug: string; name: string; description: string; instructions: string; example: string }[]>`
+  const [method] = await sql<Method[]>`
     select * from methods where id = ${str(f, "method_id")} and (owner_id is null or owner_id = ${u.id})`;
   if (!method) return { error: "Әдісті таңдаңыз." };
-  const grade = Math.min(11, Math.max(5, Number(f.get("grade")) || 7));
-  const level = ["A", "B", "C"].includes(str(f, "level")) ? str(f, "level") : "B";
-  const count = Math.min(10, Math.max(1, Number(f.get("count")) || 5));
-  const objective = str(f, "objective").slice(0, 300);
-  const kind: SetKind = SET_KINDS.find((k) => k === str(f, "kind")) ?? "lesson";
-  const inclusive = f.get("inclusive") === "on";
-
-  let setId: string;
+  let r;
   try {
     const m = await materialFrom(f);
     const material = m.text.replace(/\r/g, "").trim().slice(0, 30_000);
     if (material.length < 30) return { error: "Материал тым қысқа. Кемінде бірнеше сөйлем керек." };
-
-    let gen;
-    if (isMock()) gen = mockGenerate({ methodSlug: method.slug, material, count, level });
-    // ponytail: demo mode ignores БЖБ/ТЖБ and the inclusive version; the real AI follows them.
-    else {
-      const r = await generateJson(GENERATE_TASKS_SYSTEM, generateTasksUser({ method: { ...method, instructions: method.example ? `${method.instructions}\nМұғалімнің мысал тапсырмасы (осы үлгіде жаса): ${method.example}` : method.instructions }, grade, level, objective, count, material, kind, inclusive }), GenerationSchema);
-      await logUsage(u.id, r.usage);
-      gen = r.data;
-    }
-    if (gen.insufficient_material && !gen.tasks.length) return { error: `ЖИ: материал жеткіліксіз. ${gen.note}` };
-
-    setId = await sql.begin(async (tx) => {
-      const [s] = await tx`insert into task_sets (teacher_id, method_id, work_id, title, material_text, grade, objective, level, ai_note, kind, inclusive)
-        values (${u.id}, ${method.id}, ${m.workId}, ${(str(f, "title") || m.title).slice(0, 120)}, ${material}, ${grade}, ${objective}, ${level}, ${gen.note}, ${kind}, ${inclusive}) returning id`;
-      for (const [i, t] of gen.tasks.entries())
-        await tx`insert into tasks (set_id, position, type, prompt, options, answer_key, criteria, points, source_ref)
-          values (${s.id}, ${i}, ${t.type}, ${t.prompt}, ${tx.json(t.options)}, ${tx.json(t.answer_key)}, ${t.criteria}, ${t.points}, ${t.source_ref})`;
-      return s.id as string;
+    r = await createSet(u.id, {
+      method,
+      grade: Math.min(11, Math.max(5, Number(f.get("grade")) || 7)),
+      level: ["A", "B", "C"].includes(str(f, "level")) ? str(f, "level") : "B",
+      count: Math.min(10, Math.max(1, Number(f.get("count")) || 5)),
+      objective: str(f, "objective").slice(0, 300),
+      kind: SET_KINDS.find((k) => k === str(f, "kind")) ?? "lesson",
+      inclusive: f.get("inclusive") === "on",
+      final: FINAL_KINDS.find((k) => k === str(f, "final")) ?? "auto",
+      material,
+      workId: m.workId,
+      title: str(f, "title") || m.title,
+      parentId: null,
     });
   } catch (e) {
     console.error(e);
     return { error: e instanceof AiError ? e.userMessage : "Күтпеген қате шықты. Қайта көріңіз." };
   }
-  redirect(`/mugalim/bank/${setId}`);
+  if ("error" in r) return r;
+  redirect(`/mugalim/bank/${r.id}`);
+}
+
+/** The inclusive version of a set: same material, objective and kind, linked to it, made as a draft to check. */
+export async function makeInclusive(setId: string) {
+  const u = await requireRole("teacher");
+  const [s] = await sql<{ title: string; material_text: string; grade: number; level: string; objective: string; kind: SetKind; work_id: string | null; n: number; method: Method; has: boolean }[]>`
+    select ts.title, ts.material_text, ts.grade, ts.level, ts.objective, ts.kind, ts.work_id, to_jsonb(m) as method,
+      (select count(*)::int from tasks where set_id = ts.id) as n,
+      exists (select 1 from task_sets c where c.parent_id = ts.id) as has
+    from task_sets ts join methods m on m.id = ts.method_id
+    where ts.id = ${setId} and ts.teacher_id = ${u.id} and ts.parent_id is null and not ts.inclusive`;
+  if (!s) throw new Error("not your task set");
+  if (s.has) redirect(`/mugalim/bank/${setId}`);
+  let r;
+  try {
+    r = await createSet(u.id, { method: s.method, grade: s.grade, level: s.level, count: Math.min(10, Math.max(1, s.n)), objective: s.objective, kind: s.kind, inclusive: true, final: "auto", material: s.material_text, workId: s.work_id, title: s.title, parentId: setId });
+  } catch (e) {
+    console.error(e);
+    r = { error: e instanceof AiError ? e.userMessage : "Күтпеген қате шықты. Қайта көріңіз." };
+  }
+  revalidatePath("/mugalim/bank", "layout");
+  if ("error" in r) redirect(`/mugalim/bank/${setId}?err=${encodeURIComponent(r.error)}`);
+  redirect(`/mugalim/bank/${r.id}?new=1`);
+}
+
+/** A set that no class has received yet can be deleted (its inclusive version goes with it). */
+export async function deleteSet(setId: string) {
+  const u = await requireRole("teacher");
+  await ownSet(u.id, setId);
+  const del = await sql`delete from task_sets ts where ts.id = ${setId}
+    and not exists (select 1 from assignments a join task_sets x on x.id = a.set_id where x.id = ts.id or x.parent_id = ts.id)`;
+  revalidatePath("/mugalim/bank", "layout");
+  redirect(del.count ? "/mugalim/bank?deleted=1" : `/mugalim/bank/${setId}?err=${encodeURIComponent("Бұл жинақ сыныпқа берілген, оны жоюға болмайды.")}`);
+}
+
+/** Marks a student as needing the inclusive version; only the teacher sees this mark. */
+export async function setInclusive(classId: string, studentId: string, on: boolean) {
+  const u = await requireRole("teacher");
+  await ownClass(u.id, classId);
+  await sql`update class_members set inclusive = ${on} where class_id = ${classId} and student_id = ${studentId}`;
+  revalidatePath("/mugalim", "layout");
 }
 
 // ---------- teacher's own method ----------
@@ -212,10 +267,20 @@ export async function assignSet(setId: string, f: FormData) {
   await ownSet(u.id, setId);
   const classId = str(f, "class_id");
   await ownClass(u.id, classId);
-  const [s] = await sql`select status from task_sets where id = ${setId}`;
-  if (s.status !== "approved") return; // students never see unapproved tasks
+  const [s] = await sql<{ status: string; parent_id: string | null; child: string | null }[]>`
+    select status, parent_id, (select id from task_sets c where c.parent_id = ts.id and c.status = 'approved' limit 1) as child
+    from task_sets ts where id = ${setId}`;
+  if (s.status !== "approved" || s.parent_id) return; // students never see unapproved tasks; a version goes out with its main set
   const mode = ["off", "limited", "full"].includes(str(f, "ai_mode")) ? str(f, "ai_mode") : "limited";
-  await sql`insert into assignments (class_id, kind, set_id, due_at, ai_mode) values (${classId}, 'tasks', ${setId}, ${str(f, "due_at") || null}, ${mode})`;
+  const due = str(f, "due_at") || null;
+  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from class_members where class_id = ${classId} and inclusive`;
+  await sql.begin(async (tx) => {
+    // With an approved inclusive version and marked students: they get the version, everyone else the main set.
+    const split = s.child && n > 0;
+    await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience) values (${classId}, 'tasks', ${setId}, ${due}, ${mode}, ${split ? "regular" : "all"})`;
+    if (split) await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience) values (${classId}, 'tasks', ${s.child}, ${due}, ${mode}, 'inclusive')`;
+  });
+  revalidatePath("/mugalim", "layout");
   redirect(`/mugalim/natizheler?c=${classId}`);
 }
 

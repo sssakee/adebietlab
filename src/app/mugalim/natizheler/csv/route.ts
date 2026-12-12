@@ -8,8 +8,8 @@ export async function GET(req: Request) {
   if (u?.role !== "teacher") return new Response("Кіру керек.", { status: 401 });
   const id = new URL(req.url).searchParams.get("a") ?? "";
   if (!/^[0-9a-f-]{36}$/.test(id)) return new Response("Тапсырма көрсетілмеген.", { status: 400 });
-  const [a] = await sql<{ class_id: string; set_id: string | null; title: string; class_name: string }[]>`
-    select a.class_id, a.set_id, ts.title, c.name as class_name from assignments a
+  const [a] = await sql<{ class_id: string; set_id: string | null; title: string; class_name: string; audience: string }[]>`
+    select a.class_id, a.set_id, a.audience, ts.title, c.name as class_name from assignments a
     join classes c on c.id = a.class_id join task_sets ts on ts.id = a.set_id
     where a.id = ${id} and c.teacher_id = ${u.id}`;
   if (!a) return new Response("Табылмады.", { status: 404 });
@@ -19,7 +19,8 @@ export async function GET(req: Request) {
     select p.full_name, (s.auto_scores || s.teacher_scores) as scores, s.used_ai_hint, s.status
     from class_members m join profiles p on p.id = m.student_id
     left join submissions s on s.assignment_id = ${id} and s.student_id = p.id
-    where m.class_id = ${a.class_id} order by p.full_name`;
+    where m.class_id = ${a.class_id} and (${a.audience} = 'all' or m.inclusive = (${a.audience} = 'inclusive') or s.id is not null)
+    order by p.full_name`;
   const max = tasks.reduce((s, t) => s + t.points, 0);
   const status = (r: (typeof rows)[number]) => (!r.status ? "тапсырмаған" : r.status === "graded" ? "бағаланды" : "бағалауды күтуде");
   const csv = toCsv([

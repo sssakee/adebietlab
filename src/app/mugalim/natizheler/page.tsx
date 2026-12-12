@@ -8,7 +8,7 @@ import { ClassPicker } from "../ClassPicker";
 
 export const metadata = { title: "Нәтижелер" };
 
-type Row = { student_id: string; full_name: string; sub_id: string | null; status: string | null; used_ai_hint: boolean | null; ai_graded: boolean | null; scores: Record<string, number> | null };
+type Row = { student_id: string; full_name: string; inclusive: boolean; sub_id: string | null; status: string | null; used_ai_hint: boolean | null; ai_graded: boolean | null; scores: Record<string, number> | null };
 
 export default async function Results({ searchParams }: PageProps<"/mugalim/natizheler">) {
   const u = await requireRole("teacher");
@@ -16,8 +16,8 @@ export default async function Results({ searchParams }: PageProps<"/mugalim/nati
   const { list, cls } = await pickClass(u.id, sp.c);
   if (!cls) return <p className="card text-muted">Алдымен сынып ашыңыз.</p>;
 
-  const assignments = await sql<{ id: string; kind: string; title: string; set_id: string | null; work_id: string | null; lab_tools: string[]; due: string | null }[]>`
-    select a.id, a.kind, coalesce(ts.title, w.title) as title, a.set_id, a.work_id, a.lab_tools, to_char(a.due_at, 'DD.MM') as due
+  const assignments = await sql<{ id: string; kind: string; title: string; set_id: string | null; work_id: string | null; lab_tools: string[]; due: string | null; audience: string }[]>`
+    select a.id, a.kind, a.audience, coalesce(ts.title, w.title) as title, a.set_id, a.work_id, a.lab_tools, to_char(a.due_at, 'DD.MM') as due
     from assignments a left join task_sets ts on ts.id = a.set_id left join works w on w.id = a.work_id
     where a.class_id = ${cls.id} order by a.created_at desc`;
   const a = assignments.find((x) => x.id === sp.a) ?? assignments[0];
@@ -39,7 +39,7 @@ export default async function Results({ searchParams }: PageProps<"/mugalim/nati
             {assignments.map((x) => (
               <Link key={x.id} href={`/mugalim/natizheler?c=${cls.id}&a=${x.id}`} aria-current={x.id === a.id ? "page" : undefined}
                 className={`tag px-4 py-2.5 text-sm ${x.id === a.id ? "bg-primary text-on-color" : "bg-surface text-ink hover:bg-accent-soft"}`}>
-                {x.kind === "lab" ? `Зертхана: «${x.title}»` : x.title}{x.due && ` · ${x.due}`}
+                {x.kind === "lab" ? `Зертхана: «${x.title}»` : x.title}{x.audience === "inclusive" && " · инклюзивті нұсқа"}{x.due && ` · ${x.due}`}
               </Link>
             ))}
           </nav>
@@ -50,14 +50,15 @@ export default async function Results({ searchParams }: PageProps<"/mugalim/nati
   );
 }
 
-async function TaskTable({ a, classId }: { a: { id: string; set_id: string }; classId: string }) {
+async function TaskTable({ a, classId }: { a: { id: string; set_id: string; audience: string }; classId: string }) {
   const [tasks, rows] = await Promise.all([
     sql<{ id: string; type: string; points: number; prompt: string }[]>`select id, type, points, prompt from tasks where set_id = ${a.set_id} order by position`,
     sql<Row[]>`
-    select p.id as student_id, p.full_name, s.id as sub_id, s.status, s.used_ai_hint, s.ai_graded, (s.auto_scores || s.teacher_scores) as scores
+    select p.id as student_id, p.full_name, m.inclusive, s.id as sub_id, s.status, s.used_ai_hint, s.ai_graded, (s.auto_scores || s.teacher_scores) as scores
     from class_members m join profiles p on p.id = m.student_id
     left join submissions s on s.assignment_id = ${a.id} and s.student_id = p.id
-    where m.class_id = ${classId} order by p.full_name`,
+    where m.class_id = ${classId} and (${a.audience} = 'all' or m.inclusive = (${a.audience} = 'inclusive') or s.id is not null)
+    order by p.full_name`,
   ]);
   const max = tasks.reduce((s, t) => s + t.points, 0);
   const wrong = tasks
@@ -69,7 +70,10 @@ async function TaskTable({ a, classId }: { a: { id: string; set_id: string }; cl
     <div className="flex flex-col gap-6">
       <section className="card relative overflow-x-auto" aria-labelledby="tbl">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 id="tbl" className="text-xl font-bold">Оқушы × тапсырма</h2>
+          <h2 id="tbl" className="text-xl font-bold">
+            Оқушы × тапсырма
+            {a.audience !== "all" && <span className="mt-1 block text-sm font-medium text-muted">{a.audience === "inclusive" ? "Тек инклюзивті деп белгіленген оқушылар" : "Инклюзивті оқушылар бөлек нұсқа алды"}</span>}
+          </h2>
           <a href={`/mugalim/natizheler/csv?a=${a.id}`} className="btn-ghost" download>
             <Download className="size-4" aria-hidden="true" /> Excel-ге (CSV)
           </a>
@@ -90,6 +94,7 @@ async function TaskTable({ a, classId }: { a: { id: string; set_id: string }; cl
                 <tr key={r.student_id} className="border-t border-line">
                   <td className="py-3 font-bold">
                     {r.full_name}
+                    {r.inclusive && <span className="tag ml-2 bg-soft text-xs text-ink">инклюзив</span>}
                     {r.used_ai_hint && <Bot className="ml-1.5 inline size-4 text-violet" aria-label="кеңеспен орындалды" />}
                   </td>
                   {tasks.map((t) => {

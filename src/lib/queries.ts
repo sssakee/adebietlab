@@ -59,7 +59,17 @@ export type StudentAssignment = {
   score: number | null;
   max: number | null;
   feedback: string;
+  /** The teacher marked this student for the inclusive version: bigger text, one task at a time. */
+  inclusive: boolean;
 };
+
+/**
+ * Whether the student sees assignment `a` (needs `a` in scope): a set with an inclusive version goes out as
+ * two assignments, one per audience. Work the student already handed in stays visible if the mark changes.
+ */
+export const seesAssignment = (studentId: string) => sql`(a.audience = 'all'
+  or a.audience = (select case when cm.inclusive then 'inclusive' else 'regular' end from class_members cm where cm.class_id = a.class_id and cm.student_id = ${studentId})
+  or exists (select 1 from submissions vs where vs.assignment_id = a.id and vs.student_id = ${studentId}))`;
 
 export const studentAssignments = cache(async (studentId: string, classId: string | null) => {
   if (!classId) return [];
@@ -73,12 +83,13 @@ export const studentAssignments = cache(async (studentId: string, classId: strin
         else coalesce(s.status, 'new') end as status,
       s.feedback,
       (select coalesce(sum(v::int), 0) from jsonb_each_text(s.auto_scores || s.teacher_scores) as e(k, v)) as score,
-      (select sum(points)::int from tasks where set_id = a.set_id) as max
+      (select sum(points)::int from tasks where set_id = a.set_id) as max,
+      coalesce((select cm.inclusive from class_members cm where cm.class_id = a.class_id and cm.student_id = ${studentId}), false) as inclusive
     from assignments a
     left join task_sets ts on ts.id = a.set_id
     left join works w on w.id = coalesce(a.work_id, ts.work_id)
     left join submissions s on s.assignment_id = a.id and s.student_id = ${studentId}
-    where a.class_id = ${classId}
+    where a.class_id = ${classId} and ${seesAssignment(studentId)}
     order by a.created_at desc`;
 });
 
