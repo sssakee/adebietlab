@@ -83,7 +83,13 @@ export async function generateJson<T>(system: string, user: string, schema: z.Zo
   const usage: Usage = { input_tokens: 0, output_tokens: 0 };
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await call({ messages, response_format: { type: "json_object" }, temperature: 0.3 });
-    const json = await res.json();
+    // The body can still fail after the headers came: the time limit runs out mid-answer or the socket drops.
+    let json;
+    try {
+      json = await res.json();
+    } catch (e) {
+      throw new AiError("ЖИ жауабы толық келмеді (уақыт бітті не байланыс үзілді). Тапсырма санын азайтып, қайта көріңіз.", String(e));
+    }
     usage.input_tokens += json.usage?.prompt_tokens ?? 0;
     usage.output_tokens += json.usage?.completion_tokens ?? 0;
     const choice = json.choices?.[0];
