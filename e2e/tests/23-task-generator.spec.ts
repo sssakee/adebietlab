@@ -39,3 +39,21 @@ test("teacher generates an inclusive БЖБ", async ({ page }) => {
     expect(r.headers()["content-type"]).toContain("wordprocessingml");
   }
 });
+
+test("no material: a clear message, not a database error", async ({ page }) => {
+  await loginTeacher(page);
+  await page.goto("/mugalim/zhasau");
+  await page.fill("#title", "Тақырыбы ғана");
+  await page.getByRole("button", { name: "Тапсырма жасау" }).last().click();
+  await expect(page.getByRole("alert").filter({ hasText: "Материал берілмеді" })).toBeVisible();
+  await expect(page.getByText("Күтпеген қате")).toHaveCount(0);
+});
+
+test("a title that names a library work takes that work as material", async ({ page }) => {
+  await loginTeacher(page);
+  await page.goto("/mugalim/zhasau");
+  await page.fill("#title", 'Абай "Қыс"');
+  await page.getByRole("button", { name: "Тапсырма жасау" }).last().click();
+  await page.waitForURL(/\/mugalim\/bank\//, { timeout: 45_000 });
+  await expect(page.getByText("кітапханадағы Абай Құнанбайұлы, «Қыс» алынды")).toBeVisible();
+});

@@ -5,6 +5,7 @@ import mammoth from "mammoth";
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { joinCode } from "@/lib/password";
+import { namedWork } from "@/lib/work-match";
 import { AiError, generateJson, isMock } from "@/lib/ai";
 import { logAiRequest as logUsage } from "@/lib/ai-quota";
 import { mockAdapt, mockGenerate } from "@/lib/ai/mock";
@@ -13,14 +14,19 @@ import { FINAL_KINDS, GenerationSchema, SET_KINDS, TaskSchema, type FinalKind, t
 import { GENERATE_TASKS_SYSTEM, generateTasksUser } from "@/lib/ai/prompts/generate-tasks";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+// An id from a form goes to Postgres only when it is a uuid: "" or junk would fail the cast (22P02) instead of saying what is missing.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuid = (v: string) => (UUID.test(v) ? v : null);
 
 /** Throws unless the class belongs to this teacher. */
 async function ownClass(teacherId: string, classId: string) {
+  if (!uuid(classId)) throw new Error("not your class");
   const [c] = await sql`select id from classes where id = ${classId} and teacher_id = ${teacherId}`;
   if (!c) throw new Error("not your class");
 }
 
 async function ownSet(teacherId: string, setId: string) {
+  if (!uuid(setId)) throw new Error("not your task set");
   const [s] = await sql`select id from task_sets where id = ${setId} and teacher_id = ${teacherId}`;
   if (!s) throw new Error("not your task set");
 }
@@ -50,7 +56,8 @@ export async function createLabAssignment(f: FormData) {
   const classId = str(f, "class_id");
   await ownClass(u.id, classId);
   const tools = f.getAll("tools").map(String).filter((t) => ["olen", "char_map", "egerde", "zheli"].includes(t));
-  const [w] = await sql<{ id: string; lab: Record<string, unknown> }[]>`select id, lab from works where id = ${str(f, "work_id")}`;
+  const workId = uuid(str(f, "work_id"));
+  const [w] = workId ? await sql<{ id: string; lab: Record<string, unknown> }[]>`select id, lab from works where id = ${workId}` : [];
   // Only tools the work actually has data for.
   const usable = tools.filter((t) => ({ olen: w?.lab.poem, char_map: w?.lab.characters, egerde: w?.lab.egerde, zheli: w?.lab.timeline })[t]);
   if (!w || !usable.length) redirect(`/mugalim?c=${classId}&err=tools`);
@@ -73,35 +80,55 @@ export async function gradeLabWork(labWorkId: string, classId: string, f: FormDa
 
 // ---------- task generation ----------
 
-export type GenState = { error?: string; values?: Record<string, string> } | undefined;
+export type GenState = { error?: string; values?: Record<string, string>; material?: string } | undefined;
 const keep = (f: FormData, keys: string[]) => Object.fromEntries(keys.map((k) => [k, str(f, k)]));
 const GEN_FIELDS = ["text", "work_id", "method_id", "title", "objective", "grade", "level", "count", "kind", "inclusive", "final"];
 
 // React 19 resets the form after an action, so a failed attempt hands the fields back;
 // otherwise a teacher would lose a long pasted text to one AI timeout.
+// A file input cannot be refilled, so the text read from a file comes back in the text field.
 export async function generateTasks(s: GenState, f: FormData): Promise<GenState> {
   const r = await generate(s, f);
-  return r && { ...r, values: keep(f, GEN_FIELDS) };
+  if (!r) return r;
+  const values = keep(f, GEN_FIELDS);
+  if (r.material && !values.text && !uuid(values.work_id)) values.text = r.material;
+  return { error: r.error, values };
 }
 
-async function materialFrom(f: FormData): Promise<{ text: string; title: string; workId: string | null }> {
+type Material = { text: string; title: string; workId: string | null; note: string };
+type Work = { id: string; title: string; author: string; summary: string; text: string | null };
+const fromWork = (w: Work, note = ""): Material => ({ text: [`${w.author}, «${w.title}».`, w.summary, w.text ?? ""].filter(Boolean).join("\n\n"), title: `«${w.title}»`, workId: w.id, note });
+
+/** Material in this order: file, pasted text, a library work, or a library work the title names ("Абай, «Қыс»"). */
+async function materialFrom(f: FormData): Promise<Material> {
   const file = f.get("file");
   if (file instanceof File && file.size > 0) {
     if (file.size > 10 * 1024 * 1024) throw new AiError("Файл 10 МБ-тан аспауы керек.");
     const name = file.name.toLowerCase();
     const buf = Buffer.from(await file.arrayBuffer());
-    if (name.endsWith(".txt")) return { text: buf.toString("utf8"), title: file.name.replace(/\.txt$/i, ""), workId: null };
-    if (name.endsWith(".docx")) {
-      const { value } = await mammoth.extractRawText({ buffer: buf });
-      return { text: value, title: file.name.replace(/\.docx$/i, ""), workId: null };
-    }
-    throw new AiError("Әзірге тек TXT және DOCX файлдары қабылданады. PDF-тің мәтінін көшіріп қойыңыз.");
+    let text: string;
+    if (name.endsWith(".txt")) text = buf.toString("utf8");
+    else if (name.endsWith(".docx")) {
+      try {
+        text = (await mammoth.extractRawText({ buffer: buf })).value;
+      } catch {
+        throw new AiError("DOCX файлы ашылмады. Оны Word-та қайта сақтап көріңіз немесе мәтінін көшіріп қойыңыз.");
+      }
+    } else throw new AiError("Әзірге тек TXT және DOCX файлдары қабылданады. PDF не DOC болса, мәтінін көшіріп «мәтінді қойыңыз» өрісіне қойыңыз.");
+    return { text, title: file.name.replace(/\.(txt|docx)$/i, ""), workId: null, note: "" };
   }
   const pasted = str(f, "text");
-  if (pasted) return { text: pasted, title: str(f, "title") || pasted.slice(0, 40), workId: null };
-  const [w] = await sql<{ id: string; title: string; author: string; summary: string; text: string | null }[]>`select id, title, author, summary, text from works where id = ${str(f, "work_id")}`;
-  if (w) return { text: [`${w.author}, «${w.title}».`, w.summary, w.text ?? ""].filter(Boolean).join("\n\n"), title: `«${w.title}»`, workId: w.id };
-  throw new AiError("Материал беріңіз: файл жүктеңіз, мәтін қойыңыз немесе шығарма таңдаңыз.");
+  if (pasted) return { text: pasted, title: str(f, "title") || pasted.slice(0, 40), workId: null, note: "" };
+  const workId = uuid(str(f, "work_id"));
+  const [w] = workId ? await sql<Work[]>`select id, title, author, summary, text from works where id = ${workId}` : [];
+  if (w) return fromWork(w);
+  // Only a title and an objective: if they name one library work (its title and its author), take that work.
+  const title = str(f, "title"), objective = str(f, "objective");
+  if (title || objective) {
+    const hit = namedWork(`${title} ${objective}`, await sql<Work[]>`select id, title, author, summary, text from works`);
+    if (hit) return fromWork(hit, `Материал берілмеді, сондықтан атауына қарап кітапханадағы ${hit.author}, «${hit.title}» алынды.`);
+  }
+  throw new AiError("Материал берілмеді. Файл жүктеңіз, мәтін қойыңыз немесе кітапханадан шығарма таңдаңыз: ЖИ тапсырманы тек берілген мәтінге сүйеніп жасайды, атауы мен оқу мақсаты жеткіліксіз.");
 }
 
 /** The teacher's message for a failed generation; an unexpected error carries its code, so a screenshot is enough to find it in the logs. */
@@ -113,7 +140,7 @@ function failure(e: unknown) {
 }
 
 type Method = { id: string; slug: string; name: string; description: string; instructions: string; example: string };
-type GenParams = { method: Method; grade: number; level: string; count: number; objective: string; kind: SetKind; inclusive: boolean; final: FinalKind; material: string; workId: string | null; title: string; parentId: string | null };
+type GenParams = { method: Method; grade: number; level: string; count: number; objective: string; kind: SetKind; inclusive: boolean; final: FinalKind; material: string; workId: string | null; title: string; parentId: string | null; note?: string };
 
 /** Asks the AI (or the demo rules) for tasks and saves them as a draft set. Returns the set id or a message. */
 async function createSet(teacherId: string, p: GenParams): Promise<{ id: string } | { error: string }> {
@@ -128,7 +155,7 @@ async function createSet(teacherId: string, p: GenParams): Promise<{ id: string 
   if (gen.insufficient_material && !gen.tasks.length) return { error: `ЖИ: материал жеткіліксіз. ${gen.note}` };
   const id = await sql.begin(async (tx) => {
     const [s] = await tx`insert into task_sets (teacher_id, method_id, work_id, title, material_text, grade, objective, level, ai_note, kind, inclusive, parent_id)
-      values (${teacherId}, ${p.method.id}, ${p.workId}, ${p.title.slice(0, 120)}, ${p.material}, ${p.grade}, ${p.objective}, ${p.level}, ${gen.note}, ${p.kind}, ${p.inclusive}, ${p.parentId}) returning id`;
+      values (${teacherId}, ${p.method.id}, ${p.workId}, ${p.title.slice(0, 120)}, ${p.material}, ${p.grade}, ${p.objective}, ${p.level}, ${[p.note, gen.note].filter(Boolean).join(" ")}, ${p.kind}, ${p.inclusive}, ${p.parentId}) returning id`;
     for (const [i, t] of gen.tasks.entries())
       await tx`insert into tasks (set_id, position, type, prompt, options, answer_key, criteria, points, source_ref)
         values (${s.id}, ${i}, ${t.type}, ${t.prompt}, ${tx.json(t.options)}, ${tx.json(t.answer_key)}, ${t.criteria}, ${t.points}, ${t.source_ref})`;
@@ -139,19 +166,21 @@ async function createSet(teacherId: string, p: GenParams): Promise<{ id: string 
 
 async function generate(_: GenState, f: FormData): Promise<GenState> {
   const u = await requireRole("teacher");
-  const [method] = await sql<Method[]>`
-    select * from methods where id = ${str(f, "method_id")} and (owner_id is null or owner_id = ${u.id})`;
+  const methodId = uuid(str(f, "method_id"));
+  const [method] = methodId ? await sql<Method[]>`select * from methods where id = ${methodId} and (owner_id is null or owner_id = ${u.id})` : [];
   if (!method) return { error: "Әдісті таңдаңыз." };
   let r;
+  let material = "";
   try {
     const m = await materialFrom(f);
-    const material = m.text.replace(/\r/g, "").trim().slice(0, 30_000);
-    if (material.length < 30) return { error: "Материал тым қысқа. Кемінде бірнеше сөйлем керек." };
+    material = m.text.replace(/\r/g, "").replace(/\u0000/g, "").trim().slice(0, 30_000);
+    if (material.length < 30)
+      return { error: m.workId ? "Бұл шығарманың мәтіні кітапханада жоқ. Сабаққа керек үзіндіні «мәтінді қойыңыз» өрісіне қойыңыз." : "Материал тым қысқа. Кемінде бірнеше сөйлем керек.", material: m.workId ? "" : material };
     r = await createSet(u.id, {
       method,
-      grade: Math.min(11, Math.max(5, Number(f.get("grade")) || 7)),
+      grade: Math.min(11, Math.max(5, Math.round(Number(f.get("grade"))) || 7)),
       level: ["A", "B", "C"].includes(str(f, "level")) ? str(f, "level") : "B",
-      count: Math.min(10, Math.max(1, Number(f.get("count")) || 5)),
+      count: Math.min(10, Math.max(1, Math.round(Number(f.get("count"))) || 5)),
       objective: str(f, "objective").slice(0, 300),
       kind: SET_KINDS.find((k) => k === str(f, "kind")) ?? "lesson",
       inclusive: f.get("inclusive") === "on",
@@ -160,17 +189,19 @@ async function generate(_: GenState, f: FormData): Promise<GenState> {
       workId: m.workId,
       title: str(f, "title") || m.title,
       parentId: null,
+      note: m.note,
     });
   } catch (e) {
-    return { error: failure(e) };
+    return { error: failure(e), material };
   }
-  if ("error" in r) return r;
+  if ("error" in r) return { ...r, material };
   redirect(`/mugalim/bank/${r.id}`);
 }
 
 /** The inclusive version of a set: same material, objective and kind, linked to it, made as a draft to check. */
 export async function makeInclusive(setId: string) {
   const u = await requireRole("teacher");
+  await ownSet(u.id, setId);
   const [s] = await sql<{ title: string; material_text: string; grade: number; level: string; objective: string; kind: SetKind; work_id: string | null; n: number; method: Method; has: boolean }[]>`
     select ts.title, ts.material_text, ts.grade, ts.level, ts.objective, ts.kind, ts.work_id, to_jsonb(m) as method,
       (select count(*)::int from tasks where set_id = ts.id) as n,
