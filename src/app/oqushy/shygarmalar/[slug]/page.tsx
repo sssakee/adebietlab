@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, Info, MessagesSquare, PenLine } from "lucide-react";
 import { requireRole } from "@/lib/auth";
-import { getWork } from "@/lib/queries";
+import { getWork, workProgress, workSteps } from "@/lib/queries";
+import { genreTone } from "@/lib/genre";
 import { ToolLinks } from "@/components/ToolLinks";
 import { SplitText } from "@/components/SplitText";
 import { Glossed } from "@/components/Glossed";
@@ -17,21 +18,28 @@ export async function generateMetadata({ params }: PageProps<"/oqushy/shygarmala
 }
 
 export default async function WorkPage({ params }: PageProps<"/oqushy/shygarmalar/[slug]">) {
-  await requireRole("student");
+  const u = await requireRole("student");
   const w = await getWork((await params).slug);
   if (!w) notFound();
+  const tone = genreTone(w.genre);
+  const progress = (await workProgress(u.id)).get(w.slug) ?? 0;
+  const steps = workSteps(w.lab);
   const glossed = [w.summary, w.text].some((t) => t && glossParts(t).some((p) => typeof p !== "string"));
   const talk = ABAI.works.includes(w.slug) ? ABAI : SPEAKERS.find((s) => s.works[0] === w.slug);
   const tools = (["olen", "char_map", "egerde", "zheli"] as const).filter((t) => ({ olen: w.lab.poem, char_map: w.lab.characters, egerde: w.lab.egerde, zheli: w.lab.timeline })[t]);
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="card flex items-center gap-4 py-4">
+      <header className="card relative flex items-center gap-4 overflow-hidden py-4">
+        <span className={`absolute inset-y-0 left-0 w-2 ${tone.solid}`} aria-hidden="true" />
         <Link href="/oqushy/shygarmalar" data-nav="back" className="grid size-12 shrink-0 place-items-center rounded-2xl bg-soft hover:bg-accent-soft" aria-label="Кітапханаға қайту">
           <ArrowLeft className="size-5" aria-hidden="true" />
         </Link>
         <div>
-          <p className="text-xs font-bold text-muted">{w.genre}{w.grades.length > 0 && ` · ${w.grades.join(", ")}-сынып`}</p>
+          <p className="text-xs font-bold text-muted">
+            <span className={`tag mr-1 ${tone.soft} ${tone.ink}`}>{w.genre}</span>
+            {w.grades.length > 0 && `${w.grades.join(", ")}-сынып`}
+          </p>
           <h1 className="text-2xl font-bold">
             <SplitText text={`«${w.title}»`} />
           </h1>
@@ -41,7 +49,7 @@ export default async function WorkPage({ params }: PageProps<"/oqushy/shygarmala
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-6">
           <section className="card" aria-labelledby="about">
-            <WorkCover slug={w.slug} genre={w.genre} className="-mx-1 -mt-1 mb-5 h-44 rounded-2xl sm:h-56" />
+            <WorkCover slug={w.slug} genre={w.genre} progress={progress} className="-mx-1 -mt-1 mb-5 h-44 rounded-2xl sm:h-56" />
             <h2 id="about" className="mb-3 text-xl font-bold">Шығарма туралы</h2>
             <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[140px_1fr]">
               <dt className="font-bold text-muted">Авторы</dt>
@@ -88,7 +96,13 @@ export default async function WorkPage({ params }: PageProps<"/oqushy/shygarmala
         </div>
 
         <aside className="card h-fit" aria-labelledby="lab">
-          <h2 id="lab" className="mb-4 text-xl font-bold">Зертхана</h2>
+          <h2 id="lab" className="text-xl font-bold">Зертхана</h2>
+          <p className="mb-4 mt-1 text-sm font-medium text-muted">
+            Зерттелді: <span className="num font-bold text-ink">{Math.round(progress * steps)} / {steps}</span> (бәйгедегі викторинасы да есепте)
+          </p>
+          <div className={`mb-5 h-2.5 rounded-full ${tone.soft}`} role="progressbar" aria-label="Шығарманы зерттеу" aria-valuemin={0} aria-valuemax={steps} aria-valuenow={Math.round(progress * steps)}>
+            <div className={`h-full rounded-full ${tone.solid}`} style={{ width: `${progress * 100}%` }} />
+          </div>
           {tools.length ? (
             <ToolLinks slug={w.slug} tools={tools} />
           ) : (

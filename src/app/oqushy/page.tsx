@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Flame, Search, Sparkles, Star, Waypoints } from "lucide-react";
+import { ArrowRight, Flame, KeyRound, Search, Sparkles, Star, Waypoints } from "lucide-react";
 import { ToolGrid } from "@/components/ToolGrid";
 import { requireRole } from "@/lib/auth";
 import { LEVELS, levelFor } from "@/lib/grading";
@@ -15,7 +15,7 @@ export const metadata = { title: "Басты бет" };
 
 export default async function StudentHome() {
   const u = await requireRole("student");
-  const [found, days, today, list, [map]] = await Promise.all([
+  const [found, days, today, list, [map], [riddle]] = await Promise.all([
     discoveries(u.id),
     streak(u.id),
     todayCount(u.id),
@@ -24,6 +24,7 @@ export default async function StudentHome() {
       select w.title, w.slug, (l.result->>'found')::int as found, (l.result->>'total')::int as total
       from lab_works l join works w on w.id = l.work_id
       where l.student_id = ${u.id} and l.kind = 'char_map' order by l.updated_at desc limit 1`,
+    sql<{ best: number }[]>`select best from quiz_results where student_id = ${u.id} and quiz = 'zhumbaq:' || current_date::text`,
   ]);
   const lvl = levelFor(u.points);
   const next = list.find((a) => a.status === "new");
@@ -102,6 +103,19 @@ export default async function StudentHome() {
       </div>
 
       <div className="flex flex-col gap-6">
+        <Link href="/oqushy/zhumbaq" data-nav="forward" className="card group flex items-center gap-4 bg-violet-soft" aria-labelledby="riddle">
+          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-violet text-on-color tile" aria-hidden="true">
+            <KeyRound className="size-7" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span id="riddle" className="block text-lg font-bold">Құпия шығарма</span>
+            <span className="block text-sm font-medium text-muted">
+              {riddle ? (riddle.best ? `Бүгін шештің: +${riddle.best} жұлдыз` : "Бүгінгі жұмбақ жабылды. Ертең жаңасы!") : "Бүгінгі жұмбақ сені күтіп тұр: 5 кеңес, 5 әрекет"}
+            </span>
+          </span>
+          <ArrowRight className="size-5 shrink-0 text-violet" aria-hidden="true" />
+        </Link>
+
         <section className="card" aria-labelledby="today">
           <h2 id="today" className="mb-4 text-xl font-bold">Бүгінгі зерттеу</h2>
           <div className="flex items-center gap-5">

@@ -1,16 +1,25 @@
 import { SplitText } from "@/components/SplitText";
-import { Award, Flame, Star } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Award, CalendarHeart, Flame, Star } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { levelFor } from "@/lib/grading";
 import { discoveries, streak } from "@/lib/queries";
 import { Mascot } from "@/components/Mascot";
+import { SkillRosette } from "@/components/SkillRosette";
+import { groupSkills, scored } from "@/lib/skills";
 
 export const metadata = { title: "Жетістіктер" };
 
 export default async function Achievements() {
   const u = await requireRole("student");
-  const [found, days] = await Promise.all([discoveries(u.id), streak(u.id)]);
+  const [found, days, bySkill] = await Promise.all([
+    discoveries(u.id),
+    streak(u.id),
+    sql<{ skill: string; pct: number; n: number }[]>`
+      select skill, round(100.0 * sum(got) / nullif(sum(max), 0))::int as pct, count(*)::int as n
+      from (${scored(sql`select ${u.id}::uuid`)}) x group by skill having sum(max) > 0`,
+  ]);
   const [c] = await sql<{ olen: boolean; map: boolean; egerde: boolean; tasks: number }[]>`
     select
       exists (select 1 from lab_works where student_id = ${u.id} and kind = 'olen' and (result->>'rhyme_ok')::boolean) as olen,
@@ -37,6 +46,21 @@ export default async function Achievements() {
           <span className="flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 font-bold"><Star className="size-5 fill-gold text-gold" aria-hidden="true" /> <span className="num">{u.points}</span> ашылым</span>
           <span className="flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 font-bold"><Flame className="size-5 text-[#ff9b7f]" aria-hidden="true" /> <span className="num">{days}</span> күн қатарынан</span>
         </div>
+      </section>
+      <Link href="/oqushy/zhyl" data-nav="forward" className="card flex items-center gap-4 bg-gold-soft">
+        <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gold text-on-gold tile" aria-hidden="true">
+          <CalendarHeart className="size-7" />
+        </span>
+        <span className="flex-1">
+          <span className="block text-lg font-bold">Менің әдеби жылым</span>
+          <span className="block text-sm text-muted">Жыл бойы не оқыдың, не таптың: бір беттік қорытынды, достарыңмен бөліс</span>
+        </span>
+        <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+      </Link>
+      <section className="card" aria-labelledby="map">
+        <h2 id="map" className="text-xl font-bold">Сауат картасы</h2>
+        <p className="mb-5 mt-1 text-sm text-muted">Алты дағдың — алты жапырақ. Дағды өскен сайын жапырақ үлкейіп, түсі қаныға түседі.</p>
+        <SkillRosette scores={groupSkills(bySkill)} />
       </section>
       <section className="card" aria-labelledby="b">
         <h2 id="b" className="mb-4 text-xl font-bold">Белгілер</h2>

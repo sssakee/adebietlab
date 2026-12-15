@@ -1,4 +1,5 @@
 import "server-only";
+import type { RiddleWork } from "./riddle";
 import { cache } from "react";
 import { sql } from "./db";
 import type { Edge, TimelineEvent } from "./grading";
@@ -196,3 +197,19 @@ export type SavedWord = { word: string; meaning: string; source: string };
 export const myWords = cache(
   (studentId: string) => sql<SavedWord[]>`select word, meaning, source from words where student_id = ${studentId} order by added_at desc`,
 );
+
+/** Tools a work offers, as lab_works kinds: the quiz counts as one more step. */
+export const workSteps = (lab: WorkLab) =>
+  1 + (["poem", "characters", "egerde", "timeline"] as const).filter((k) => lab[k]).length;
+
+/** How far the student has explored each work: distinct lab tools done plus the work's quiz, by slug. */
+export const workProgress = cache(async (studentId: string) => {
+  const rows = await sql<{ slug: string; lab: WorkLab; done: number }[]>`
+    select w.slug, w.lab,
+      (select count(distinct kind) from lab_works l where l.student_id = ${studentId} and l.work_id = w.id and l.kind in ('olen', 'char_map', 'egerde', 'zheli'))::int
+        + (exists (select 1 from quiz_results q where q.student_id = ${studentId} and q.quiz = w.slug and q.best > 0))::int as done
+    from works w`;
+  return new Map(rows.map((r) => [r.slug, Math.min(1, r.done / workSteps(r.lab))]));
+});
+
+export const riddleWorks = cache(() => sql<RiddleWork[]>`select slug, title, author, author_years, genre, grades, summary from works`);

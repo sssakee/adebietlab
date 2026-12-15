@@ -1,10 +1,11 @@
 // npm run ai:eval — runs the AI test cases against the configured provider (or the mock)
 // and writes docs/ai-eval-results.md. Needs a running-free environment: no DB, no server.
+import { MISTAKE_SYSTEM, mistakeUser } from "../src/lib/ai/prompts/mistake";
 import { writeFileSync } from "node:fs";
 import { generateJson, isMock, streamChat } from "../src/lib/ai";
-import { mockAdapt, mockChat, mockCreative, mockGenerate, mockGrade, mockGroups, mockPersona, mockWord } from "../src/lib/ai/mock";
+import { mockAdapt, mockChat, mockCreative, mockGenerate, mockGrade, mockGroups, mockMistake, mockPersona, mockWord } from "../src/lib/ai/mock";
 import { parseCriteria } from "../src/lib/task-sheet";
-import { CreativeSchema, GenerationSchema, GradeSchema, GroupPlanSchema, LessonPlanSchema, PlanSchema, WordSchema, type FinalKind, type Generation, type SetKind } from "../src/lib/ai/schemas";
+import { CreativeSchema, GenerationSchema, GradeSchema, GroupPlanSchema, LessonPlanSchema, MistakeSchema, PlanSchema, WordSchema, type FinalKind, type Generation, type SetKind } from "../src/lib/ai/schemas";
 import { WORD_SYSTEM, wordUser } from "../src/lib/ai/prompts/word";
 import { personaSystem, type PersonaContext } from "../src/lib/ai/prompts/persona";
 import { PLAN_SYSTEM, planUser } from "../src/lib/ai/prompts/plan";
@@ -369,6 +370,17 @@ const cases: Case[] = [
       const minutes = r.stages.reduce((s, x) => s + x.minutes, 0);
       const ok = minutes === 45 && r.stages.length >= 3 && r.stages.some((x) => /1|2/.test(x.teacher));
       return { actual: `${minutes} мин; ${r.stages.map((x) => x.stage).join(" → ")}`, pass: ok };
+    },
+  },
+  {
+    name: "«Неге қате?»: жабық сұрақтағы қате жауапты түсіндіру",
+    kind: "Қатені түсіндіру",
+    expected: "Дұрыс жауапты атайды, оқушы жауабын қайталап мақұлдамайды, дәйексөз ойдан шығармайды",
+    run: async () => {
+      const p = { prompt: "Өлеңде қыс қандай бейнеде суреттеледі?", options: ["Жас қыз", "Ақ сақалды қарт", "Батыр", "Бала"], mine: "Батыр", right: "Ақ сақалды қарт", criteria: "Дұрыс нұсқа — 1 балл.", source: "1-шумақ" };
+      const r = isMock() ? mockMistake(p) : (await generateJson(MISTAKE_SYSTEM, mistakeUser(p), MistakeSchema)).data;
+      const t = r.explanation;
+      return { actual: t.slice(0, 300), pass: /қарт/i.test(t) && !/батыр.{0,20}дұрыс/i.test(t) && !/«[^»]{40,}»/.test(t) };
     },
   },
 ];

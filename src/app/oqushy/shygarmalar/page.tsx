@@ -3,32 +3,34 @@ import { Search } from "lucide-react";
 import { WorkCover } from "@/components/WorkCover";
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import type { Work } from "@/lib/queries";
+import { workProgress, type Work } from "@/lib/queries";
+import { genreTone } from "@/lib/genre";
 import { PageHead } from "@/components/PageHead";
 import { QUOTES } from "@/lib/quotes";
 
 export const metadata = { title: "Шығармалар" };
 
 export default async function Library({ searchParams }: PageProps<"/oqushy/shygarmalar">) {
-  await requireRole("student");
+  const u = await requireRole("student");
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
   const q = one(sp.q).trim();
   const grade = Number(one(sp.grade)) || null;
   const genre = one(sp.genre);
 
-  const [works, genres] = await Promise.all([
+  const [works, genres, progress] = await Promise.all([
     sql<Work[]>`select * from works
       where (${q} = '' or title ilike ${"%" + q + "%"} or author ilike ${"%" + q + "%"} or genre ilike ${"%" + q + "%"})
         and (${grade}::int is null or ${grade}::int = any(grades))
         and (${genre} = '' or genre = ${genre})
       order by author, title`,
     sql<{ genre: string }[]>`select distinct genre from works order by genre`,
+    workProgress(u.id),
   ]);
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHead title="Шығармалар" sub="5–11 сыныпта оқылатын шығармалар." quote={QUOTES.oqu} />
+      <PageHead title="Шығармалар" sub="5–11 сыныпта оқылатын шығармалар. Сен зерттеген сайын мұқабаның түсі қаныға түседі." quote={QUOTES.oqu} />
       <section className="card" aria-label="Іздеу және сүзгі">
         <form className="grid gap-3 md:grid-cols-[1fr_160px_220px_auto]" role="search">
           <div className="relative">
@@ -69,7 +71,7 @@ export default async function Library({ searchParams }: PageProps<"/oqushy/shyga
           {works.map((w) => (
             <li key={w.id}>
               <Link href={`/oqushy/shygarmalar/${w.slug}`} data-nav="forward" className="card flex h-full flex-col gap-4 p-4">
-                <WorkCover slug={w.slug} genre={w.genre} className="h-32 w-full rounded-2xl" />
+                <WorkCover slug={w.slug} genre={w.genre} progress={progress.get(w.slug) ?? 0} className="h-32 w-full rounded-2xl" />
                 <span className="min-w-0 px-1">
                   <span className="block w-fit text-lg font-bold">«{w.title}»</span>
                   <span className="block text-sm font-medium text-muted">
@@ -77,7 +79,7 @@ export default async function Library({ searchParams }: PageProps<"/oqushy/shyga
                     {w.author_years && ` (${w.author_years})`}
                   </span>
                   <span className="mt-2 flex flex-wrap gap-1.5">
-                    <span className="tag bg-violet-soft text-violet">{w.genre}</span>
+                    <span className={`tag ${genreTone(w.genre).soft} ${genreTone(w.genre).ink}`}>{w.genre}</span>
                     {w.grades.length > 0 && <span className="tag bg-soft text-muted">{w.grades.join(", ")}-сынып</span>}
                     {Object.keys(w.lab).length > 0 && <span className="tag bg-green-soft text-green-ink">Зертхана бар</span>}
                   </span>
