@@ -7,6 +7,7 @@ import { formatAnswer, type DbTask } from "@/components/TaskFields";
 import { saveGrades, suggestScores } from "../../actions";
 import { Submit } from "@/components/Submit";
 import { AnswerKey } from "@/components/AnswerKey";
+import { CommentBank } from "@/components/CommentBank";
 import { answerText } from "@/lib/task-sheet";
 
 export const metadata = { title: "Бағалау" };
@@ -95,6 +96,7 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
         <section className="card">
           <label htmlFor="fb" className="label">Оқушыға пікір{s.ai_graded && " (ЖИ жазды)"}</label>
           <textarea id="fb" name="feedback" rows={3} maxLength={1000} defaultValue={s.feedback || (open.map((t) => s.ai_suggestions[t.id]?.feedback).filter(Boolean).join(" "))} className="field" />
+          <CommentBank target="fb" />
           <div className="mt-4 flex justify-end">
             <Submit className="btn-primary h-14 px-8">{s.ai_graded ? "Өзгерісті сақтау" : "Бағаны сақтау"}</Submit>
           </div>
