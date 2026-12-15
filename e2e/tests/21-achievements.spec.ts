@@ -5,7 +5,7 @@ import { loginStudent } from "./helpers";
 test("a lab discovery adds points on «Жетістіктер»", async ({ page }) => {
   await loginStudent(page, `Жетістік ${Date.now() % 100000}`);
   await page.goto("/oqushy/zhetistikter");
-  await expect(page.getByRole("heading", { name: "Белгілер" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Белгілер", exact: true })).toBeVisible();
   const points = page.locator("main span.num").first();
   await expect(points).toHaveText("0");
 
