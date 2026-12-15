@@ -22,3 +22,21 @@ function Pending() {
   const { pending } = useLinkStatus();
   return pending ? <span className="nav-pending absolute inset-x-4 bottom-1 h-1 overflow-hidden rounded-full bg-gold/30" aria-hidden="true" /> : null;
 }
+
+/** Sub-pages of a menu item (Сабақ, БЖБ, ТЖБ under «Тапсырма жасау»), shown while that section is open. */
+export function SubNav({ parent, items }: { parent: string; items: { href: string; label: string }[] }) {
+  const path = usePathname();
+  if (path !== parent && !path.startsWith(parent + "/")) return null;
+  return (
+    <ul className="ml-9 flex flex-col gap-0.5 border-l-2 border-line pl-3">
+      {items.map((i) => (
+        <li key={i.href}>
+          <Link href={i.href} prefetch data-nav="tab" aria-current={path === i.href ? "page" : undefined}
+            className="block rounded-xl px-3 py-1.5 text-sm font-bold text-muted transition-colors hover:bg-accent-soft hover:text-primary-dark aria-[current=page]:bg-accent-soft aria-[current=page]:text-primary-dark">
+            {i.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}

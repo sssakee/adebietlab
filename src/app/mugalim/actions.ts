@@ -8,10 +8,12 @@ import { joinCode } from "@/lib/password";
 import { namedWork } from "@/lib/work-match";
 import { AiError, generateJson, isMock } from "@/lib/ai";
 import { logAiRequest as logUsage } from "@/lib/ai-quota";
-import { mockAdapt, mockGenerate } from "@/lib/ai/mock";
+import { mockAdapt, mockGenerate, mockGroups, mockLessonPlan } from "@/lib/ai/mock";
 import { aiGrade } from "@/lib/ai-grade";
-import { FINAL_KINDS, GenerationSchema, SET_KINDS, TaskSchema, type FinalKind, type SetKind, type Task } from "@/lib/ai/schemas";
+import { FINAL_KINDS, GenerationSchema, GroupPlanSchema, LessonPlanSchema, SET_KINDS, TASK_TYPE_LABEL, type GroupPlan, type LessonPlan, TaskSchema, type FinalKind, type SetKind, type Task } from "@/lib/ai/schemas";
 import { GENERATE_TASKS_SYSTEM, generateTasksUser } from "@/lib/ai/prompts/generate-tasks";
+import { GROUPS_SYSTEM, groupsUser } from "@/lib/ai/prompts/groups";
+import { KMZH_SYSTEM, kmzhUser } from "@/lib/ai/prompts/kmzh";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 // An id from a form goes to Postgres only when it is a uuid: "" or junk would fail the cast (22P02) instead of saying what is missing.
@@ -249,7 +251,7 @@ export async function createMethod(_: unknown, f: FormData) {
   if (name.length < 3 || description.length < 10) return { error: "Атауын және сипаттамасын толық жазыңыз.", values: keep(f, ["name", "description", "example"]) };
   await sql`insert into methods (slug, name, description, instructions, example, owner_id)
     values (${"own-" + crypto.randomUUID().slice(0, 8)}, ${name}, ${description}, ${description}, ${example}, ${u.id})`;
-  revalidatePath("/mugalim/zhasau");
+  revalidatePath("/mugalim/zhasau", "layout");
   return { error: "", ok: true };
 }
 
@@ -350,4 +352,54 @@ export async function saveGrades(subId: string, f: FormData) {
   await sql`update submissions set teacher_scores = ${sql.json(scores)}, feedback = ${str(f, "feedback").slice(0, 1000)}, status = 'graded', ai_graded = false where id = ${subId}`;
   revalidatePath("/mugalim/natizheler", "layout");
   redirect(`/mugalim/natizheler/${subId}?ok=1`);
+}
+
+// ---------- groups ----------
+
+/**
+ * Names, emblems and a task for each group from the lesson topic. Student names never reach the AI:
+ * the page splits the class itself and only asks for the groups' looks and tasks.
+ */
+export async function planGroups(p: { topic: string; workId: string; count: number; grade: number }): Promise<{ plan?: GroupPlan; error?: string }> {
+  const u = await requireRole("teacher");
+  const count = Math.max(2, Math.min(8, Math.round(Number(p.count) || 0)));
+  const grade = Math.max(5, Math.min(11, Math.round(Number(p.grade) || 7)));
+  const topic = String(p.topic ?? "").trim().slice(0, 200);
+  const workId = uuid(String(p.workId ?? ""));
+  const [w] = workId ? await sql<{ title: string; author: string; summary: string; text: string | null }[]>`select title, author, summary, text from works where id = ${workId}` : [];
+  if (!topic && !w) return { error: "Сабақ тақырыбын жазыңыз немесе кітапханадан шығарма таңдаңыз." };
+  const material = w ? [`${w.author}, «${w.title}».`, w.summary, w.text ?? ""].filter(Boolean).join("\n\n") : "";
+  const label = topic || `${w!.author}, «${w!.title}»`;
+  if (isMock()) return { plan: mockGroups(count, label) };
+  try {
+    const r = await generateJson(GROUPS_SYSTEM, groupsUser({ topic: label, material, count, grade }), GroupPlanSchema);
+    await logUsage(u.id, r.usage);
+    if (r.data.groups.length < count) return { error: "ЖИ топтың бәріне атау бермеді. Қайта көріңіз." };
+    return { plan: { groups: r.data.groups.slice(0, count) } };
+  } catch (e) {
+    return { error: failure(e) };
+  }
+}
+
+// ---------- lesson plan (ҚМЖ) ----------
+
+/** A short-term lesson plan around one of the teacher's sets. Not stored: the teacher downloads it. */
+export async function planLesson(setId: string): Promise<{ plan?: LessonPlan; error?: string }> {
+  const u = await requireRole("teacher");
+  await ownSet(u.id, setId);
+  const [set] = await sql<{ title: string; grade: number; objective: string; material_text: string }[]>`select title, grade, objective, material_text from task_sets where id = ${setId}`;
+  const tasks = await sql<{ type: Task["type"]; prompt: string; points: number }[]>`select type, prompt, points from tasks where set_id = ${setId} order by position`;
+  if (!tasks.length) return { error: "Жинақта тапсырма жоқ: алдымен тапсырма қосыңыз." };
+  if (isMock()) return { plan: mockLessonPlan({ title: set.title, objective: set.objective, tasks: tasks.length }) };
+  try {
+    const r = await generateJson(
+      KMZH_SYSTEM,
+      kmzhUser({ title: set.title, grade: set.grade, objective: set.objective, material: set.material_text, tasks: tasks.map((t, i) => ({ n: i + 1, type: TASK_TYPE_LABEL[t.type], prompt: t.prompt, points: t.points })) }),
+      LessonPlanSchema,
+    );
+    await logUsage(u.id, r.usage);
+    return { plan: r.data };
+  } catch (e) {
+    return { error: failure(e) };
+  }
 }

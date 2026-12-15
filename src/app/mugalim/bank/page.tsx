@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FileDown, Printer } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { Muiz } from "@/components/Ornament";
@@ -26,6 +27,7 @@ export default async function Bank({ searchParams }: PageProps<"/mugalim/bank">)
     where ts.teacher_id = ${u.id} and ts.parent_id is null order by ts.created_at desc`;
   const ofKind = sets.filter((s) => !kind || s.kind === kind);
   const shown = ofKind.filter((s) => (!status || s.status === status) && (!q || s.title.toLowerCase().includes(q.toLowerCase())));
+  const all = (f: string, v: string) => `/mugalim/bank/zhukteu?${new URLSearchParams({ f, v, ...(kind && { k: kind }), ...(status && { s: status }), ...(q && { q }) })}`;
   const query = (o: Record<string, string>) => ({ query: Object.fromEntries(Object.entries({ k: kind, s: status, q, ...o }).filter(([, v]) => v)) });
   return (
     <div className="flex flex-col gap-6">
@@ -61,6 +63,14 @@ export default async function Bank({ searchParams }: PageProps<"/mugalim/bank">)
             <button className="btn-ghost shrink-0 px-4">Іздеу</button>
           </form>
           <p className="w-full text-sm text-muted" role="status">Табылды: <b className="num text-ink">{shown.length}</b> / {ofKind.length}</p>
+          {shown.length > 0 && (
+            <div className="flex w-full flex-wrap items-center gap-2 border-t-2 border-line pt-3">
+              <span className="text-sm font-bold">Табылғанның бәрін бір файлмен сақтау:</span>
+              <a href={all("pdf", "oqushy")} target="_blank" rel="noopener" className="btn-ghost min-h-11 gap-2 px-4 text-sm"><Printer className="size-4" aria-hidden="true" /> PDF: оқушы парағы</a>
+              <a href={all("pdf", "mugalim")} target="_blank" rel="noopener" className="btn-ghost min-h-11 gap-2 px-4 text-sm"><Printer className="size-4" aria-hidden="true" /> PDF: жауаптарымен</a>
+              <a href={all("docx", "mugalim")} className="btn-ghost min-h-11 gap-2 px-4 text-sm"><FileDown className="size-4" aria-hidden="true" /> Word</a>
+            </div>
+          )}
         </section>
       )}
       {shown.length ? (

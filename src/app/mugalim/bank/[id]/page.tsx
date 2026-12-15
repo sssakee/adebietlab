@@ -11,6 +11,7 @@ import { AnswerKey } from "@/components/AnswerKey";
 import { letter } from "@/lib/task-sheet";
 import { EditTask } from "./EditTask";
 import { Submit } from "@/components/Submit";
+import { LessonPlanMaker } from "@/components/LessonPlanMaker";
 
 export const metadata = { title: "Жинақты қарау" };
 
@@ -66,6 +67,7 @@ export default async function SetPage({ params, searchParams }: PageProps<"/muga
           </div>
         )}
       </header>
+      {tasks.length > 0 && <LessonPlanMaker setId={id} grade={set.grade} />}
       {sp.new && <p role="status" className="rounded-2xl bg-green-soft p-3 font-bold text-green-ink">✓ Инклюзивті нұсқа жасалды. Тексеріп, бекітіңіз.</p>}
       {sp.err && <p role="alert" className="rounded-2xl bg-red-soft p-3 font-bold text-red-ink">{String(sp.err)}</p>}
       {set.parent_id ? (

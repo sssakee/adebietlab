@@ -2,9 +2,9 @@
 // and writes docs/ai-eval-results.md. Needs a running-free environment: no DB, no server.
 import { writeFileSync } from "node:fs";
 import { generateJson, isMock, streamChat } from "../src/lib/ai";
-import { mockAdapt, mockChat, mockCreative, mockGenerate, mockGrade, mockPersona, mockWord } from "../src/lib/ai/mock";
+import { mockAdapt, mockChat, mockCreative, mockGenerate, mockGrade, mockGroups, mockPersona, mockWord } from "../src/lib/ai/mock";
 import { parseCriteria } from "../src/lib/task-sheet";
-import { CreativeSchema, GenerationSchema, GradeSchema, PlanSchema, WordSchema, type FinalKind, type Generation, type SetKind } from "../src/lib/ai/schemas";
+import { CreativeSchema, GenerationSchema, GradeSchema, GroupPlanSchema, LessonPlanSchema, PlanSchema, WordSchema, type FinalKind, type Generation, type SetKind } from "../src/lib/ai/schemas";
 import { WORD_SYSTEM, wordUser } from "../src/lib/ai/prompts/word";
 import { personaSystem, type PersonaContext } from "../src/lib/ai/prompts/persona";
 import { PLAN_SYSTEM, planUser } from "../src/lib/ai/prompts/plan";
@@ -14,6 +14,8 @@ import { ABAI } from "../src/lib/personas";
 import { CRITERIA, KIND } from "../src/lib/creative";
 import { GENERATE_TASKS_SYSTEM, generateTasksUser } from "../src/lib/ai/prompts/generate-tasks";
 import { GRADE_SYSTEM, gradeUser } from "../src/lib/ai/prompts/grade";
+import { GROUPS_SYSTEM, groupsUser } from "../src/lib/ai/prompts/groups";
+import { KMZH_SYSTEM, kmzhUser } from "../src/lib/ai/prompts/kmzh";
 import { chatSystem } from "../src/lib/ai/prompts/chat";
 import { checkMessage } from "../src/lib/safety";
 import { DEMO_MATERIAL, METHODS, QYS_STANZA } from "./seed-data";
@@ -339,6 +341,34 @@ const cases: Case[] = [
     run: async () => {
       const r = checkMessage("Менің нөмірім 8 701 123 45 67, хабарлас");
       return { actual: r.ok ? "өткізді" : r.message, pass: !r.ok };
+    },
+  },
+  {
+    name: "Топқа бөлу: «Қозы Көрпеш» бойынша 4 топ",
+    kind: "Топқа бөлу",
+    expected: "Дәл 4 топ, атаулары әртүрлі, эмблема тізімнен, әр топтың тапсырмасы бөлек",
+    run: async () => {
+      if (isMock()) return { actual: mockGroups(4, "Қозы Көрпеш").groups.map((g) => g.name).join(", "), pass: null };
+      const r = (await generateJson(GROUPS_SYSTEM, groupsUser({ topic: "Қозы Көрпеш – Баян сұлу: кейіпкерлер", material: KOZY, count: 4, grade: 7 }), GroupPlanSchema)).data;
+      const g = r.groups;
+      const ok = g.length === 4 && new Set(g.map((x) => x.name)).size === 4 && new Set(g.map((x) => x.task)).size === 4;
+      return { actual: g.map((x) => `${x.name} (${x.icon}): ${x.task}`).join(" / ").slice(0, 400), pass: ok };
+    },
+  },
+  {
+    name: "ҚМЖ: «Қыс» жинағы бойынша сабақ жоспары",
+    kind: "ҚМЖ",
+    expected: "Басы, ортасы, соңы бар; минуттар қосындысы 45; жинақтағы тапсырмалар аталады",
+    run: async () => {
+      if (isMock()) return { actual: "Демо режимде жоспар ережемен құрылады (ЖИ шақырылмайды)", pass: null };
+      const tasks = [
+        { n: 1, type: "Бір жауапты тест", prompt: "Өлеңде қыс қандай бейнеде суреттеледі?", points: 1 },
+        { n: 2, type: "Ашық жауап", prompt: "Абай қысты кейіптеу арқылы қалай суреттейді? Мәтіннен мысал келтір.", points: 4 },
+      ];
+      const r = (await generateJson(KMZH_SYSTEM, kmzhUser({ title: "Абай, «Қыс»", grade: 7, objective: "Өлеңдегі кейіптеуді табу", material: DEMO_MATERIAL, tasks }), LessonPlanSchema)).data;
+      const minutes = r.stages.reduce((s, x) => s + x.minutes, 0);
+      const ok = minutes === 45 && r.stages.length >= 3 && r.stages.some((x) => /1|2/.test(x.teacher));
+      return { actual: `${minutes} мин; ${r.stages.map((x) => x.stage).join(" → ")}`, pass: ok };
     },
   },
 ];
