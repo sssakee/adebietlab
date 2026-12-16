@@ -171,3 +171,38 @@ export const CheckSchema = z.object({
     .length(3),
 });
 export type Check = z.infer<typeof CheckSchema>;
+
+/** Text read off a photo or a PDF page. Empty when nothing could be read. */
+export const PageTextSchema = z.object({ text: z.string().max(30000) });
+export type PageText = z.infer<typeof PageTextSchema>;
+
+/** «Ойлан»: three hint steps, from a direction to half a model answer; never the answer itself. */
+export const ThinkSchema = z.object({ steps: z.array(z.string().min(10).max(400)).length(3) });
+export type Think = z.infer<typeof ThinkSchema>;
+
+/** «Өз мәтініңді талда»: figures of speech found in the student's own text, each with a verbatim quote. */
+export const FiguresSchema = z.object({
+  items: z.array(z.object({ quote: z.string().min(2).max(120), device: z.enum(["теңеу", "эпитет", "кейіптеу", "метафора", "әсірелеу", "шендестіру", "қайталау"]), why: z.string().min(5).max(300) })).max(6),
+  advice: z.string().min(5).max(400),
+});
+export type Figures = z.infer<typeof FiguresSchema>;
+
+/** «Кейіпкер күнделігі»: what fits the work, what contradicts it, one tip. */
+export const DiarySchema = z.object({ matches: z.array(z.string().min(5).max(300)).min(1).max(3), conflicts: z.array(z.string().min(5).max(300)).max(3), advice: z.string().min(5).max(400) });
+export type Diary = z.infer<typeof DiarySchema>;
+
+/** Similar open answers in groups; one comment and score per group. */
+export const ClustersSchema = z.object({
+  groups: z.array(z.object({ label: z.string().min(2).max(120), members: z.array(z.number().int().min(0)).min(1), comment: z.string().min(5).max(500), score: z.number().int().min(0).max(100) })).min(1).max(6),
+});
+export type Clusters = z.infer<typeof ClustersSchema>;
+
+/** The AI's second look at a generated set: what to fix before giving it to a class. */
+export const ReviewSchema = z.object({
+  verdict: z.string().min(5).max(400),
+  items: z.array(z.object({ task: z.number().int().min(1).max(30), level: z.enum(["error", "warn"]), issue: z.string().min(5).max(400), fix: z.string().min(3).max(400) })).max(12),
+});
+export type Review = z.infer<typeof ReviewSchema>;
+
+export const LettersSchema = z.object({ letters: z.array(z.string().min(20).max(900)).min(1).max(60) });
+export type Letters = z.infer<typeof LettersSchema>;

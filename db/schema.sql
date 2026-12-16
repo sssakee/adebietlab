@@ -15,6 +15,7 @@ create table profiles (
   password_hash text,              -- teachers only
   pin_hash text,                   -- students only (4-digit PIN, hashed)
   points int not null default 0,
+  avatar jsonb not null default '{}',  -- students: the national items they chose to wear
   created_at timestamptz not null default now()
 );
 
@@ -32,6 +33,7 @@ create table class_members (
   class_id uuid not null references classes on delete cascade,
   student_id uuid not null references profiles on delete cascade,
   primary key (class_id, student_id),
+  clan smallint check (clan between 0 and 3),  -- the class team (ру) the teacher put the student in
   inclusive boolean not null default false  -- the teacher marked this student as needing the inclusive version
 );
 
@@ -78,7 +80,9 @@ create table task_sets (
   created_at timestamptz not null default now(),
   kind text not null default 'lesson' check (kind in ('lesson', 'bzhb', 'tzhb')), -- сабақтық, БЖБ, ТЖБ
   inclusive boolean not null default false,    -- adapted for students with special educational needs
-  parent_id uuid references task_sets on delete cascade  -- an inclusive version points at the set it adapts
+  parent_id uuid references task_sets on delete cascade,  -- an inclusive version points at the set it adapts
+  shared boolean not null default false,  -- in the school's shared bank
+  review jsonb  -- the AI's second check of the generated set
 );
 
 create table tasks (
@@ -125,6 +129,7 @@ create table submissions (
   submitted_at timestamptz not null default now(),
   ai_graded boolean not null default false,    -- the AI checked it; false once the teacher saves their own grade
   revisions jsonb not null default '{}',       -- task id → { before, before_score }: one rewrite after the AI feedback
+  reviewed_at timestamptz,                     -- the teacher looked at the work (confirmed the AI's mark or changed it)
   unique (assignment_id, student_id)
 );
 
@@ -234,6 +239,62 @@ create table class_notes (
   created_at timestamptz not null default now()
 );
 create index class_notes_class on class_notes (class_id, created_at desc);
+
+-- Audio overview of a work (its summary read by a narrator), made once.
+create table work_audio (
+  work_id uuid primary key references works on delete cascade,
+  mp3 bytea not null,
+  created_at timestamptz not null default now()
+);
+
+-- «Ойлан»: three hint steps per task, made once by the AI; hint_steps counts how far each student opened them.
+create table task_hints (
+  task_id uuid primary key references tasks on delete cascade,
+  steps jsonb not null,
+  created_at timestamptz not null default now()
+);
+create table hint_steps (
+  student_id uuid not null references profiles on delete cascade,
+  task_id uuid not null references tasks on delete cascade,
+  steps int not null check (steps between 1 and 3),
+  primary key (student_id, task_id)
+);
+
+-- Teacher rewards a student can exchange points for, and the requests.
+create table class_rewards (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references classes on delete cascade,
+  title text not null check (length(title) between 2 and 80),
+  cost int not null check (cost between 1 and 5000),
+  created_at timestamptz not null default now()
+);
+create table reward_claims (
+  id uuid primary key default gen_random_uuid(),
+  reward_id uuid not null references class_rewards on delete cascade,
+  student_id uuid not null references profiles on delete cascade,
+  cost int not null,
+  status text not null default 'asked' check (status in ('asked', 'given')),
+  at timestamptz not null default now()
+);
+
+-- Quiz questions written by students; the class plays them once the teacher approves.
+create table student_questions (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references classes on delete cascade,
+  author_id uuid not null references profiles on delete cascade,
+  q text not null check (length(q) between 8 and 300),
+  options jsonb not null,
+  answer int not null check (answer between 0 and 3),
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  created_at timestamptz not null default now()
+);
+
+-- The school's shared bank: teachers who found a shared set useful.
+create table set_likes (
+  set_id uuid not null references task_sets on delete cascade,
+  teacher_id uuid not null references profiles on delete cascade,
+  primary key (set_id, teacher_id)
+);
 
 do $$
 declare t text;

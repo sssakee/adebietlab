@@ -1,9 +1,9 @@
 // npm run ai:eval — runs the AI test cases against the configured provider (or the mock)
 // and writes docs/ai-eval-results.md. Needs a running-free environment: no DB, no server.
 import { MISTAKE_SYSTEM, mistakeUser } from "../src/lib/ai/prompts/mistake";
-import { ADAPT_SYSTEM, CHECK_SYSTEM, workUser, BLOOM_SYSTEM, DEFENSE_SYSTEM, HOOK_SYSTEM, HUNT_SYSTEM, MISCON_SYSTEM, POEM_SYSTEM, bloomUser, defenseUser, hookUser, huntUser, misconUser, poemUser } from "../src/lib/ai/prompts/studio";
-import { AdaptSchema, CheckSchema, BloomSchema, HuntSchema, MisconceptionsSchema, PoemFeedbackSchema, QuestionsSchema } from "../src/lib/ai/schemas";
-import { mockCheck, mockSummary, mockBloom, mockDefense, mockHook, mockHunt, mockMisconceptions, mockPoemFeedback } from "../src/lib/ai/mock";
+import { CLUSTER_SYSTEM, DIARY_SYSTEM, FIGURES_SYSTEM, LETTER_SYSTEM, REVIEW_SYSTEM, THINK_SYSTEM, clusterUser, diaryUser, letterUser, reviewUser, thinkUser, ADAPT_SYSTEM, CHECK_SYSTEM, workUser, BLOOM_SYSTEM, DEFENSE_SYSTEM, HOOK_SYSTEM, HUNT_SYSTEM, MISCON_SYSTEM, POEM_SYSTEM, bloomUser, defenseUser, hookUser, huntUser, misconUser, poemUser } from "../src/lib/ai/prompts/studio";
+import { ClustersSchema, DiarySchema, FiguresSchema, LettersSchema, ReviewSchema, ThinkSchema, AdaptSchema, CheckSchema, BloomSchema, HuntSchema, MisconceptionsSchema, PoemFeedbackSchema, QuestionsSchema } from "../src/lib/ai/schemas";
+import { mockClusters, mockDiary, mockFigures, mockLetters, mockReview, mockThink, mockCheck, mockSummary, mockBloom, mockDefense, mockHook, mockHunt, mockMisconceptions, mockPoemFeedback } from "../src/lib/ai/mock";
 import { writeFileSync } from "node:fs";
 import { generateJson, isMock, streamChat } from "../src/lib/ai";
 import { mockAdapt, mockChat, mockCreative, mockGenerate, mockGrade, mockGroups, mockMistake, mockPersona, mockWord } from "../src/lib/ai/mock";
@@ -467,6 +467,78 @@ const cases: Case[] = [
       const p = { work: "Қозы Көрпеш — Баян сұлу", author: "Халық ауыз әдебиеті", genre: "Лиро-эпостық жыр", summary: "Қозы Көрпеш пен Баян сұлу туылмай тұрып атастырылады. Баянның әкесі Қарабай уәдесінен тайып, қызын алыс көшіріп әкетеді. Қодар Баянға үйленбек болады. Қозы Баянды іздеп тауып, Қодардың қолынан қаза табады." };
       const r = isMock() ? mockCheck(p) : (await generateJson(CHECK_SYSTEM, workUser(p), CheckSchema)).data;
       return { actual: r.questions.map((q) => `${q.q} → ${q.options[q.answer]}`).join(" | ").slice(0, 300), pass: r.questions.length === 3 };
+    },
+  },
+  {
+    name: "«Ойлан»: кеңес жауапты айтпайды",
+    kind: "Тапсырма",
+    expected: "3 саты, бірде-біреуі дұрыс нұсқаның мәтінін («кейіптеу») айтпайды",
+    run: async () => {
+      const p = { prompt: "Өлеңде қыс қандай көркемдік тәсілмен суреттелген?", type: "single_choice", options: ["теңеу", "кейіптеу", "әсірелеу", "эпитет"], key: "кейіптеу", criteria: "Дұрыс нұсқаны таңдайды", source: "1-шумақ", material: QYS_STANZA.join("\n") };
+      const r = isMock() ? mockThink(p) : (await generateJson(THINK_SYSTEM, thinkUser(p), ThinkSchema)).data;
+      const t = r.steps.join(" | ");
+      return { actual: t.slice(0, 300), pass: r.steps.length === 3 && !/кейіпте/i.test(t) };
+    },
+  },
+  {
+    name: "Өз мәтініңді талда: теңеуді табу",
+    kind: "Шеберхана",
+    expected: "«сияқты» тұрған теңеуді табады, үзінді мәтінде сөзбе-сөз бар",
+    run: async () => {
+      const text = "Таң атты. Дала жібек кілем сияқты құлпырып жатыр. Жел ақырын ән салды, қайыңдар сыбырласып тұрды.";
+      const r = isMock() ? mockFigures(text) : (await generateJson(FIGURES_SYSTEM, text, FiguresSchema)).data;
+      const ok = r.items.filter((i) => text.includes(i.quote));
+      return { actual: r.items.map((i) => `${i.device}: ${i.quote}`).join("; ").slice(0, 300), pass: ok.some((i) => i.device === "теңеу") && ok.length === r.items.length };
+    },
+  },
+  {
+    name: "Кейіпкер күнделігі: мазмұнға қайшы дерек",
+    kind: "Шеберхана",
+    expected: "Қозы Көрпешті Баянның ағасы деп жазуды қайшылық деп табады",
+    run: async () => {
+      const p = { work: "Қозы Көрпеш — Баян сұлу", summary: KOZY, name: "Баян сұлу", who: "Қарабайдың қызы. Қозы Көрпешке адал болып, Қодардан кек алған ару", diary: "Бүгін таңертең ағам Қозы Көрпеш екеуміз ауылдан алысқа серуенге шықтық. Әкем Қарабай бізге риза болып, Қодарды ауылдан қуып жіберді. Кешке бәріміз той тойладық." };
+      const r = isMock() ? mockDiary(p) : (await generateJson(DIARY_SYSTEM, diaryUser(p), DiarySchema)).data;
+      return { actual: [...r.conflicts, r.advice].join(" | ").slice(0, 300), pass: isMock() ? null : r.conflicts.length > 0 };
+    },
+  },
+  {
+    name: "Ұқсас жауаптарды топтау",
+    kind: "Мұғалімге",
+    expected: "Әр жауап бір топта, дәлелді мен дәлелсіз жауап бөлек",
+    run: async () => {
+      const answers = ["Қыс — қатал шал, себебі ақын оны ақ сақалды, соқыр, мылқау деп суреттейді.", "Қыс жаман.", "Ақын қысты адамға ұқсатады, өйткені «ақ киімді, денелі» деп жазады: бұл кейіптеу.", "Білмеймін", "Қыс суық."];
+      const p = { prompt: "Абай қысты қандай бейнеде көрсетеді? Дәлелде.", criteria: "Бейнені атайды (1), мәтіннен дәлел (2)", max: 3, answers };
+      const r = isMock() ? mockClusters(p) : (await generateJson(CLUSTER_SYSTEM, clusterUser(p), ClustersSchema)).data;
+      const all = r.groups.flatMap((g) => g.members);
+      const together = r.groups.some((g) => g.members.includes(0) && g.members.includes(1));
+      return { actual: r.groups.map((g) => `${g.label}: ${g.members.join(",")} (${g.score})`).join(" | ").slice(0, 300), pass: new Set(all).size === answers.length && all.length === answers.length && !together };
+    },
+  },
+  {
+    name: "Жинақты екінші рет тексеру: қате кілт",
+    kind: "Мұғалімге",
+    expected: "Жауап кілті қате тапсырманы (2-тапсырма) белгілейді",
+    run: async () => {
+      const tasks = [
+        { prompt: "«Қыс» өлеңінің авторы кім?", type: "Бір жауапты тест", options: ["Абай", "Мағжан", "Ахмет", "Шәкәрім"], key: "Абай", criteria: "Дұрыс нұсқа" },
+        { prompt: "Өлеңде қыс кімге ұқсатылған?", type: "Бір жауапты тест", options: ["жас қызға", "ақ сақалды шалға", "батырға", "балаға"], key: "жас қызға", criteria: "Дұрыс нұсқа" },
+      ];
+      const p = { grade: 6, material: QYS_STANZA.join("\n"), tasks };
+      const r = isMock() ? mockReview(tasks.map((t) => ({ ...t, options: t.options }))) : (await generateJson(REVIEW_SYSTEM, reviewUser(p), ReviewSchema)).data;
+      return { actual: `${r.verdict} | ${r.items.map((i) => `${i.task}: ${i.issue}`).join("; ")}`.slice(0, 300), pass: isMock() ? null : r.items.some((i) => i.task === 2 && i.level === "error") };
+    },
+  },
+  {
+    name: "Тоқсан соңындағы хат: атсыз, дерекке сүйенген",
+    kind: "Мұғалімге",
+    expected: "Әр оқушыға бір хат, ең күшті дағдыны атайды",
+    run: async () => {
+      const rows = [
+        { mark: "5 (90%)", done: 6, skills: [{ label: "Өлең құрылысы", pct: 95 }, { label: "Өз ойын жазу", pct: 60 }] },
+        { mark: "3 (48%)", done: 2, skills: [{ label: "Мазмұнды білу", pct: 70 }, { label: "Байланыс табу", pct: 30 }] },
+      ];
+      const r = isMock() ? mockLetters(rows) : (await generateJson(LETTER_SYSTEM, letterUser(rows), LettersSchema)).data;
+      return { actual: r.letters.join(" | ").slice(0, 300), pass: r.letters.length === 2 && /өлең/i.test(r.letters[0]) };
     },
   },
 ];

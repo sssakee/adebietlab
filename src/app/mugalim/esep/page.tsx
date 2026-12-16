@@ -8,6 +8,7 @@ import { ClassPicker } from "../ClassPicker";
 import { PageHead } from "@/components/PageHead";
 import { Bars } from "@/components/Bars";
 import { PrintButton } from "@/components/PrintButton";
+import { LettersTool } from "@/components/GradeTools";
 
 export const metadata = { title: "Тоқсандық есеп" };
 
@@ -93,6 +94,7 @@ export default async function TermReport({ searchParams }: PageProps<"/mugalim/e
           </tbody>
         </table>
       </section>
+      <LettersTool classId={cls.id} />
     </div>
   );
 }

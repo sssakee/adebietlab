@@ -213,3 +213,9 @@ export const workProgress = cache(async (studentId: string) => {
 });
 
 export const riddleWorks = cache(() => sql<RiddleWork[]>`select slug, title, author, author_years, genre, grades, summary from works`);
+
+/** Points left to spend: earned points minus rewards already asked for. Spending never lowers the level. */
+export async function rewardBalance(studentId: string) {
+  const [r] = await sql<{ n: number }[]>`select (select points from profiles where id = ${studentId}) - coalesce((select sum(cost) from reward_claims where student_id = ${studentId}), 0)::int as n`;
+  return r.n;
+}

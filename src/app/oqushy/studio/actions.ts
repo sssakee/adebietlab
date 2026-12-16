@@ -2,9 +2,10 @@
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { AiError, generateJson, isMock, type Usage } from "@/lib/ai";
-import { AdaptSchema, BloomSchema, CheckSchema, HuntSchema, PoemFeedbackSchema, type Adapt, type Bloom, type Check, type Hunt, type PoemFeedback } from "@/lib/ai/schemas";
-import { ADAPT_SYSTEM, BLOOM_SYSTEM, CHECK_SYSTEM, HUNT_SYSTEM, POEM_SYSTEM, bloomUser, huntUser, poemUser, workUser } from "@/lib/ai/prompts/studio";
-import { mockBloom, mockCheck, mockHunt, mockPoemFeedback, mockSummary } from "@/lib/ai/mock";
+import { AdaptSchema, BloomSchema, CheckSchema, DiarySchema, FiguresSchema, HuntSchema, PoemFeedbackSchema, type Adapt, type Bloom, type Check, type Diary, type Figures, type Hunt, type PoemFeedback } from "@/lib/ai/schemas";
+import { ADAPT_SYSTEM, BLOOM_SYSTEM, CHECK_SYSTEM, DIARY_SYSTEM, FIGURES_SYSTEM, HUNT_SYSTEM, POEM_SYSTEM, bloomUser, diaryUser, huntUser, poemUser, workUser } from "@/lib/ai/prompts/studio";
+import { mockBloom, mockCheck, mockDiary, mockFigures, mockHunt, mockPoemFeedback, mockSummary } from "@/lib/ai/mock";
+import { findSpeaker } from "@/lib/personas";
 import { aiUsedToday, logAiRequest, STUDENT_LIMIT } from "@/lib/ai-quota";
 import { checkMessage } from "@/lib/safety";
 import { countSyllables, meterName, rhymeScheme, RHYME_TYPES } from "@/lib/poem";
@@ -93,4 +94,31 @@ export async function workAi(slug: string, kind: "simple" | "deep" | "check"): P
   if ("error" in r) return r;
   await sql`insert into work_ai (work_id, kind, data) values (${w.id}, ${kind}, ${sql.json(r.data)}) on conflict do nothing`;
   return { data: shape(r.data as Record<string, unknown>) };
+}
+
+/** «Өз мәтініңді талда»: figures of speech in the student's own prose; quotes not found in the text are dropped. */
+export async function figuresInText(text: string): Promise<Out<Figures>> {
+  const u = await requireRole("student");
+  const t = String(text).trim().slice(0, 2000);
+  if (t.length < 40) return { error: "Кемінде бірнеше сөйлем жаз." };
+  const check = checkMessage(t);
+  if (!check.ok) return { error: check.message };
+  const r = await ask(u.id, async () => (isMock() ? { data: mockFigures(t) } : generateJson(FIGURES_SYSTEM, t, FiguresSchema)));
+  if ("error" in r) return r;
+  return { data: { ...r.data, items: r.data.items.filter((i) => t.includes(i.quote)) } };
+}
+
+/** «Кейіпкер күнделігі»: a day in the character's life, checked against the summary and the character note. */
+export async function checkDiary(speakerId: string, diary: string): Promise<Out<Diary>> {
+  const u = await requireRole("student");
+  const d = String(diary).trim().slice(0, 2500);
+  if (d.length < 60) return { error: "Күнделікті толығырақ жаз (кемінде бірнеше сөйлем)." };
+  const check = checkMessage(d);
+  if (!check.ok) return { error: check.message };
+  const s = findSpeaker(String(speakerId));
+  if (!s || s.id === "abai") return { error: "Кейіпкерді таңда." };
+  const w = await work(s.works[0]);
+  if (!w) return { error: "Шығарма табылмады." };
+  const p = { work: w.title, summary: w.summary, name: s.name, who: s.who, diary: d };
+  return ask(u.id, async () => (isMock() ? { data: mockDiary(p) } : generateJson(DIARY_SYSTEM, diaryUser(p), DiarySchema)));
 }

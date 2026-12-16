@@ -6,8 +6,9 @@ import { NewClassForm } from "./NewClassForm";
 import { PageHead } from "@/components/PageHead";
 import { Submit } from "@/components/Submit";
 import Link from "next/link";
-import { Target, Trash2 } from "lucide-react";
+import { Gamepad2, Target, Trash2 } from "lucide-react";
 import { NoteForm } from "@/components/ClassTools";
+import { ImportStudents } from "@/components/ImportStudents";
 import { deleteNote, setGoal, setInclusive } from "../actions";
 
 export const metadata = { title: "Сыныптарым" };
@@ -71,6 +72,13 @@ export default async function Classes() {
                 );
               })()}
             </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link href={`/mugalim/oiyn?c=${c.id}`} data-nav="forward" className="btn-ghost"><Gamepad2 className="size-4" aria-hidden="true" /> Сынып ойыны: рулар, сыйлық, сұрақтар</Link>
+            </div>
+            <details className="mt-4 rounded-2xl bg-soft p-4">
+              <summary className="cursor-pointer font-bold">Тізімді Excel-ден енгізу және PIN парағы</summary>
+              <div className="mt-3"><ImportStudents classId={c.id} className={c.name} code={c.join_code} /></div>
+            </details>
             {ss.length ? (
               <table className="mt-4 w-full text-left">
                 <caption className="sr-only">{c.name} оқушылары</caption>

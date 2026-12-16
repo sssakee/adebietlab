@@ -1,6 +1,9 @@
 import Link from "next/link";
-import { Check, Megaphone, Target } from "lucide-react";
+import { Check, Crown, Gift, Megaphone, Shield, Target } from "lucide-react";
 import { sql } from "@/lib/db";
+import { CLANS } from "@/lib/clans";
+import { rewardBalance } from "@/lib/queries";
+import { ClaimButton } from "./PlayTools";
 
 const WEEK = sql`date_trunc('week', now() at time zone 'Asia/Almaty') at time zone 'Asia/Almaty'`;
 
@@ -73,6 +76,66 @@ export async function WeekMissions({ studentId }: { studentId: string }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** Сынып рулары: this week's treasury of each team, the student's own team marked. */
+export async function ClanBoard({ classId, studentId }: { classId: string | null; studentId: string }) {
+  if (!classId) return null;
+  const rows = await sql<{ clan: number; pts: number; n: number; mine: boolean }[]>`
+    select m.clan, coalesce(sum(l.points), 0)::int as pts, count(distinct m.student_id)::int as n, bool_or(m.student_id = ${studentId}) as mine
+    from class_members m left join points_log l on l.student_id = m.student_id and l.at >= ${WEEK}
+    where m.class_id = ${classId} and m.clan is not null group by m.clan order by pts desc`;
+  if (!rows.length) return null;
+  const top = Math.max(1, ...rows.map((r) => r.pts));
+  const mine = rows.find((r) => r.mine);
+  return (
+    <section className="card" aria-labelledby="clans">
+      <h2 id="clans" className="flex items-center gap-2 text-lg font-bold"><Shield className="size-5 text-primary" aria-hidden="true" /> Сынып рулары</h2>
+      <p className="mb-3 text-sm text-muted">{mine ? `Сен — «${CLANS[mine.clan].name}» руындасың. Әр ұпайың руыңның қазынасына қосылады.` : "Осы аптаның қазынасы"}</p>
+      <ol className="flex flex-col gap-2">
+        {rows.map((r, i) => (
+          <li key={r.clan} className={`rounded-2xl p-2.5 ${r.mine ? CLANS[r.clan].soft : "bg-soft"}`}>
+            <div className="flex items-center justify-between text-sm font-bold">
+              <span className="flex items-center gap-1.5">{i === 0 && r.pts > 0 && <Crown className="size-4 text-gold-2" aria-label="Апта көшбасшысы" />}{CLANS[r.clan].name}</span>
+              <span className="num">{r.pts}</span>
+            </div>
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface">
+              <div className={`h-full rounded-full ${CLANS[r.clan].tone}`} style={{ width: `${(100 * r.pts) / top}%` }} />
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** Сыйлық сөресі: the teacher's rewards, bought with points; spending does not lower the level. */
+export async function RewardShelf({ classId, studentId }: { classId: string | null; studentId: string }) {
+  if (!classId) return null;
+  const [rewards, balance, asked] = await Promise.all([
+    sql<{ id: string; title: string; cost: number }[]>`select id, title, cost from class_rewards where class_id = ${classId} order by cost`,
+    rewardBalance(studentId),
+    sql<{ title: string; status: string }[]>`select r.title, c.status from reward_claims c join class_rewards r on r.id = c.reward_id
+      where c.student_id = ${studentId} order by c.at desc limit 3`,
+  ]);
+  if (!rewards.length) return null;
+  return (
+    <section className="card" aria-labelledby="shelf">
+      <h2 id="shelf" className="flex items-center gap-2 text-lg font-bold"><Gift className="size-5 text-gold-2" aria-hidden="true" /> Сыйлық сөресі</h2>
+      <p className="mb-3 text-sm text-muted">Жұмсауға болатын ұпай: <b className="num text-ink">{balance}</b>. Деңгейің төмендемейді.</p>
+      <ul className="flex flex-col gap-2">
+        {rewards.map((r) => (
+          <li key={r.id} className="flex items-center justify-between gap-3 rounded-2xl bg-soft p-3">
+            <span className="text-sm font-bold">{r.title}<span className="num block text-xs text-muted">{r.cost} ұпай</span></span>
+            <ClaimButton id={r.id} can={balance >= r.cost} />
+          </li>
+        ))}
+      </ul>
+      {asked.length > 0 && (
+        <p className="mt-3 text-xs text-muted">Соңғы сұрағандарың: {asked.map((a) => `${a.title} (${a.status === "given" ? "берілді" : "күтуде"})`).join(", ")}</p>
+      )}
     </section>
   );
 }

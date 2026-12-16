@@ -32,7 +32,10 @@ export default async function Bank({ searchParams }: PageProps<"/mugalim/bank">)
   return (
     <div className="flex flex-col gap-6">
       <PageHead title="Тапсырмалар банкі" sub="Бекітілген жинақты кез келген сыныпқа беруге болады." stats={[["Жинақ", sets.length], ["БЖБ", sets.filter((s) => s.kind === "bzhb").length], ["ТЖБ", sets.filter((s) => s.kind === "tzhb").length]]}>
-        <Link href="/mugalim/zhasau" className="btn-gold">Жаңа жинақ</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/mugalim/bank/ortaq" data-nav="forward" className="btn-ghost">Мектептің ортақ банкі</Link>
+          <Link href="/mugalim/zhasau" className="btn-gold">Жаңа жинақ</Link>
+        </div>
       </PageHead>
       {sp.deleted && <p role="status" className="rounded-2xl bg-green-soft p-3 font-bold text-green-ink">✓ Жинақ жойылды</p>}
       {sets.length > 0 && (

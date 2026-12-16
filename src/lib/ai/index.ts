@@ -33,7 +33,10 @@ export type Usage = { input_tokens: number; output_tokens: number };
 // A real БЖБ run also gave «Негізגי» (Hebrew). A NUL, raw or escaped in JSON, is refused by Postgres.
 const FOREIGN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Thai}\p{Script=Devanagari}]+|\u0000|\\u0000/gu;
 export const cleanText = (t: string) => fixKazakh(t.replace(FOREIGN, ""));
-type Msg = { role: "system" | "user" | "assistant"; content: string };
+type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+type Msg = { role: "system" | "user" | "assistant"; content: string | Part[] };
+/** A user turn with a picture (a notebook page, a textbook page): text plus a data: URL. Needs a model that sees images (Gemini). */
+export type WithImage = { text: string; image: string };
 
 function config() {
   const provider = (env("AI_PROVIDER") ?? "gemini").toLowerCase();
@@ -76,10 +79,10 @@ async function call(body: object) {
 }
 
 /** Asks for JSON and validates it with zod; one retry with the validation error if it does not fit. */
-export async function generateJson<T>(system: string, user: string, schema: z.ZodType<T>): Promise<{ data: T; usage: Usage }> {
+export async function generateJson<T>(system: string, user: string | WithImage, schema: z.ZodType<T>): Promise<{ data: T; usage: Usage }> {
   const messages: Msg[] = [
     { role: "system", content: `${system}\n\n${KZ_STYLE}` },
-    { role: "user", content: user },
+    { role: "user", content: typeof user === "string" ? user : [{ type: "text", text: user.text }, { type: "image_url", image_url: { url: user.image } }] },
   ];
   const usage: Usage = { input_tokens: 0, output_tokens: 0 };
   for (let attempt = 0; attempt < 2; attempt++) {

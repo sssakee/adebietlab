@@ -15,3 +15,20 @@ export function classIndicators(pcts: number[]) {
   const pct = (n: number) => Math.round((100 * n) / pcts.length);
   return { progress: pct(pcts.length - counts[2]), quality: pct(counts[5] + counts[4]), counts };
 }
+
+export type Trend = { id: string; name: string; recent: number | null; before: number | null; idle: number | null };
+
+/**
+ * Ерте ескерту: a student whose last two weeks fell 15 points or more below the two weeks before,
+ * or who has done nothing for 14 days. Worst first.
+ */
+export function earlyWarning(rows: Trend[]) {
+  return rows
+    .flatMap((r) => {
+      const drop = r.recent !== null && r.before !== null ? r.before - r.recent : 0;
+      if (drop >= 15) return [{ ...r, why: `нәтижесі ${r.before}% → ${r.recent}%`, weight: drop }];
+      if (r.idle === null || r.idle >= 14) return [{ ...r, why: r.idle === null ? "сайтқа әлі кірмеген" : `${r.idle} күн бойы белсенділік жоқ`, weight: r.idle ?? 99 }];
+      return [];
+    })
+    .sort((a, b) => b.weight - a.weight);
+}

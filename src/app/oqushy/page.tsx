@@ -10,7 +10,7 @@ import { Ornament } from "@/components/Ornament";
 import { Ring } from "@/components/Ring";
 import { Quote } from "@/components/Quote";
 import { ReadingPlan } from "@/components/ReadingPlan";
-import { ClassBoard, WeekMissions } from "@/components/StudentBoard";
+import { ClanBoard, ClassBoard, RewardShelf, WeekMissions } from "@/components/StudentBoard";
 
 export const metadata = { title: "Басты бет" };
 
@@ -30,6 +30,9 @@ export default async function StudentHome() {
   const lvl = levelFor(u.points);
   const next = list.find((a) => a.status === "new");
 
+  // Қырантай reads the day: asleep late at night, celebrating a met goal, waiting while nothing is done yet.
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Almaty" }).format(new Date()));
+  const mood = hour >= 22 || hour < 6 ? "sleep" : today >= DAILY_GOAL ? "celebrate" : today > 0 ? "joy" : "wait";
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_330px]">
       <div className="flex min-w-0 flex-col gap-6">
@@ -67,7 +70,7 @@ export default async function StudentHome() {
               Зертханаға кіру <ArrowRight className="size-5" aria-hidden="true" />
             </Link>
           </div>
-          <Mascot size={190} priority className="float absolute bottom-3 right-6 hidden drop-shadow-xl sm:block lg:right-16" />
+          <Mascot size={190} priority mood={mood} className="float absolute bottom-3 right-6 hidden drop-shadow-xl sm:block lg:right-16" />
           <Ornament className="absolute inset-x-0 bottom-0 bg-navy-deep" />
         </section>
 
@@ -119,6 +122,8 @@ export default async function StudentHome() {
         </Link>
 
         <WeekMissions studentId={u.id} />
+        <ClanBoard classId={u.class_id} studentId={u.id} />
+        <RewardShelf classId={u.class_id} studentId={u.id} />
 
         <section className="card" aria-labelledby="today">
           <h2 id="today" className="mb-4 text-xl font-bold">Бүгінгі зерттеу</h2>

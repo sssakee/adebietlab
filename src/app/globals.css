@@ -48,6 +48,10 @@
   --color-accent-soft: #dde8ff;
   --color-sunk: #d3e1ff;
   --color-violet-faint: #f4efff;
+  /* avatar: skin and hair, the same in both themes */
+  --color-skin: #f2c9a0;
+  --color-skin-shade: #dba67a;
+  --color-hair: #2e2018;
   --color-on-color: #ffffff;
   --color-on-gold: #0b1f4d;
   --color-muted-line: #94a6c9;
@@ -305,6 +309,16 @@
 @keyframes float {
   50% { translate: 0 -8px; }
 }
+/* Қырантайдың көңіл-күйі */
+@keyframes mood-joy { 0%, 100% { translate: 0 0; } 30% { translate: 0 -12px; } 45% { translate: 0 0; } 60% { translate: 0 -6px; } 75% { translate: 0 0; } }
+@keyframes mood-think { 0%, 100% { rotate: 0deg; } 50% { rotate: -6deg; } }
+@keyframes mood-wonder { 0%, 100% { scale: 1; } 12% { scale: 1.08; } 24% { scale: 0.98; } 36% { scale: 1; } }
+@keyframes mood-sad { 0%, 100% { translate: 0 4px; rotate: 3deg; } 50% { translate: 0 6px; rotate: 4deg; } }
+@keyframes mood-sleep { 0%, 100% { scale: 1; } 50% { scale: 1.025 0.985; } }
+@keyframes mood-support { 0%, 100% { rotate: 0deg; } 20% { rotate: 5deg; } 40% { rotate: -3deg; } 55% { rotate: 0deg; } }
+@keyframes mood-celebrate { 0%, 100% { translate: 0 0; rotate: 0deg; } 25% { translate: 0 -16px; rotate: -8deg; } 50% { translate: 0 0; rotate: 0deg; } 75% { translate: 0 -10px; rotate: 8deg; } }
+@keyframes mood-wait { 0%, 100% { rotate: -3deg; } 50% { rotate: 3deg; } }
+@keyframes bubble { 0%, 100% { translate: 0 0; scale: 1; } 50% { translate: 0 -4px; scale: 1.06; } }
 @keyframes hop {
   from { opacity: 0.15; translate: 0 0.45em; rotate: 4deg; }
 }
@@ -366,6 +380,15 @@
   .float {
     animation: float 4.5s ease-in-out infinite;
   }
+  .mood-joy { animation: mood-joy 2.4s var(--out) infinite; }
+  .mood-think { animation: mood-think 3.2s ease-in-out infinite; transform-origin: 50% 90%; }
+  .mood-wonder { animation: mood-wonder 2.8s var(--spring) infinite; }
+  .mood-sad { animation: mood-sad 4s ease-in-out infinite; transform-origin: 50% 100%; }
+  .mood-sleep { animation: mood-sleep 4.5s ease-in-out infinite; transform-origin: 50% 100%; }
+  .mood-support { animation: mood-support 3s ease-in-out infinite; transform-origin: 50% 100%; }
+  .mood-celebrate { animation: mood-celebrate 1.6s var(--out) infinite; transform-origin: 50% 100%; }
+  .mood-wait { animation: mood-wait 3.6s ease-in-out infinite; transform-origin: 50% 100%; }
+  .mood-bubble { animation: bubble 2.2s ease-in-out infinite; }
   .word {
     animation: hop 0.55s var(--spring) both;
     animation-delay: calc(var(--i, 0) * 50ms);

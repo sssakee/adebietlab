@@ -8,6 +8,7 @@ import { Bars, type Bar } from "@/components/Bars";
 import { groupSkills, scored as scoredRows } from "@/lib/skills";
 import { riddleWorks } from "@/lib/queries";
 import { HookTool, MisconTool } from "@/components/TeacherAi";
+import { EarlyWarning } from "@/components/EarlyWarning";
 
 export const metadata = { title: "Сынып аналитикасы" };
 
@@ -87,6 +88,7 @@ export default async function Analytics({ searchParams }: PageProps<"/mugalim/an
           <Link href={`/mugalim/esep?c=${cls.id}`} data-nav="forward" className="btn-gold h-12 px-6">Тоқсандық есеп</Link>
         </div>
       </PageHead>
+      <EarlyWarning classId={cls.id} />
       <div className="grid gap-6 lg:grid-cols-2">
         <MisconTool classId={cls.id} />
         <HookTool works={works.filter((w) => w.grades.includes(cls.grade)).concat(works.filter((w) => !w.grades.includes(cls.grade)))} grade={cls.grade} />

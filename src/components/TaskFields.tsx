@@ -1,19 +1,27 @@
 import type { Task } from "@/lib/ai/schemas";
 import { MicButton } from "./MicButton";
+import { NotebookPhoto } from "./NotebookPhoto";
+import { ThinkHint } from "./ThinkHint";
 import { TASK_TYPE_LABEL } from "@/lib/ai/schemas";
 
 export type DbTask = Task & { id: string };
 
-/** Answer inputs for one task. Field names: t_<id>[_<i>]; parsed by submitAssignment. */
-export function TaskFields({ t, n }: { t: DbTask; n: number }) {
+/**
+ * Answer inputs for one task. Field names: t_<id>[_<i>]; parsed by submitAssignment.
+ * hint: the assignment id, when the student may open «Ойлан» hints (AI help is not off).
+ */
+export function TaskFields({ t, n, hint }: { t: DbTask; n: number; hint?: string }) {
   const key = `t_${t.id}`;
   const head = (
-    <legend className="mb-3">
-      <span className="text-xs font-bold text-muted">
-        {n}. {TASK_TYPE_LABEL[t.type]} · {t.points} балл
-      </span>
-      <span className="mt-1 block text-lg font-bold">{t.prompt}</span>
-    </legend>
+    <>
+      <legend className="mb-3">
+        <span className="text-xs font-bold text-muted">
+          {n}. {TASK_TYPE_LABEL[t.type]} · {t.points} балл
+        </span>
+        <span className="mt-1 block text-lg font-bold">{t.prompt}</span>
+      </legend>
+      {hint && <ThinkHint assignmentId={hint} taskId={t.id} />}
+    </>
   );
   if (t.type === "single_choice" || t.type === "multiple_choice")
     return (
@@ -92,7 +100,7 @@ export function TaskFields({ t, n }: { t: DbTask; n: number }) {
       ) : (
         <>
           <textarea id={key} name={key} required rows={5} maxLength={4000} className="field" />
-          <div className="mt-2"><MicButton target={key} /></div>
+          <div className="mt-2 flex flex-wrap items-center gap-2"><MicButton target={key} /><NotebookPhoto target={key} /></div>
         </>
       )}
     </fieldset>

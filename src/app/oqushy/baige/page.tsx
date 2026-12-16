@@ -7,6 +7,7 @@ import { activeDays, dayBefore, quizWorks, streak, today, weeklyRating } from "@
 import { PageHead } from "@/components/PageHead";
 import { WeekStrip } from "@/components/WeekStrip";
 import { SecondChance } from "@/components/SecondChance";
+import { ClassQuiz, QuestionForm } from "@/components/PlayTools";
 
 export const metadata = { title: "Бәйге" };
 
@@ -20,6 +21,11 @@ export default async function Baige() {
     weeklyRating(u.class_id),
     sql<{ quiz: string; best: number; total: number }[]>`select quiz, best, total from quiz_results where student_id = ${u.id}`,
   ]);
+  const classQs = await sql<{ id: string; q: string; options: string[]; author: string }[]>`
+    select q.id, q.q, q.options, p.full_name as author from student_questions q join profiles p on p.id = q.author_id
+    where q.class_id = ${u.class_id} and q.status = 'approved' and q.author_id <> ${u.id}
+      and not exists (select 1 from points_log l where l.student_id = ${u.id} and l.reason = 'sq:' || q.id)
+    order by q.created_at limit 20`;
   const best = new Map(results.map((r) => [r.quiz, r]));
   const daily = best.get(`${DAILY}:${d}`);
   const riddle = best.get(`zhumbaq:${d}`);
@@ -90,6 +96,19 @@ export default async function Baige() {
           <ArrowRight className="size-5 shrink-0 text-red-ink" aria-hidden="true" />
         </Link>
       </div>
+
+      <section className="card grid gap-6 lg:grid-cols-2" aria-labelledby="classq">
+        <div>
+          <h2 id="classq" className="text-xl font-bold">Сыныптастар сұрақтары</h2>
+          <p className="mb-4 text-sm text-muted">Сыныптастарың құрып, мұғалім бекіткен сұрақтар. Әр дұрыс жауапқа +1 ұпай.</p>
+          <ClassQuiz questions={classQs} />
+        </div>
+        <div>
+          <h2 className="text-xl font-bold">Өз сұрағыңды құр</h2>
+          <p className="mb-4 text-sm text-muted">Мұғалім бекітсе, сұрағыңды бүкіл сынып ойнайды, саған +5 ұпай.</p>
+          <QuestionForm />
+        </div>
+      </section>
 
       <section className="card" aria-labelledby="rating">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">

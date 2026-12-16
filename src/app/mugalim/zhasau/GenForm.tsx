@@ -26,7 +26,7 @@ export function GenForm({ kind, methods, works }: { kind: SetKind; methods: Meth
             <textarea id="text" name="text" rows={8} maxLength={30000} defaultValue={v.text} className="field" placeholder="Сабаққа арналған үзінді, мақала немесе түсіндірме…" />
           </div>
           <div className="flex flex-col gap-5">
-            <FilePick id="file" name="file" accept=".txt,.docx" label="немесе файл жүктеңіз (TXT, DOCX, 10 МБ-қа дейін)" />
+            <FilePick id="file" name="file" accept=".txt,.docx,.pdf,image/*" label="немесе файл жүктеңіз: TXT, DOCX, PDF не оқулық бетінің суреті" />
             <div>
               <label htmlFor="work" className="label">немесе кітапханадан шығарма таңдаңыз</label>
               <select id="work" name="work_id" className="field" defaultValue={v.work_id ?? ""}>

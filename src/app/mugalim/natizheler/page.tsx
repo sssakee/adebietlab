@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Bot, Download } from "lucide-react";
+import { Bot, Download, Smartphone } from "lucide-react";
+import { ClusterTool } from "@/components/GradeTools";
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { pickClass } from "@/lib/teacher";
@@ -75,9 +76,16 @@ async function TaskTable({ a, classId }: { a: { id: string; set_id: string; audi
             Оқушы × тапсырма
             {a.audience !== "all" && <span className="mt-1 block text-sm font-medium text-muted">{a.audience === "inclusive" ? "Тек инклюзивті деп белгіленген оқушылар" : "Инклюзивті оқушылар бөлек нұсқа алды"}</span>}
           </h2>
-          <a href={`/mugalim/natizheler/csv?a=${a.id}`} className="btn-ghost" download>
-            <Download className="size-4" aria-hidden="true" /> Excel-ге (CSV)
-          </a>
+          <div className="flex flex-wrap gap-2">
+            {tasks.some((t) => t.type === "open") && (
+              <Link href={`/mugalim/natizheler/tez?a=${a.id}`} data-nav="forward" className="btn-ghost">
+                <Smartphone className="size-4" aria-hidden="true" /> Жылдам тексеру
+              </Link>
+            )}
+            <a href={`/mugalim/natizheler/csv?a=${a.id}`} className="btn-ghost" download>
+              <Download className="size-4" aria-hidden="true" /> Excel-ге (CSV)
+            </a>
+          </div>
         </div>
         <table className="w-full min-w-[560px] text-left text-sm">
           <thead className="text-muted">
@@ -121,6 +129,7 @@ async function TaskTable({ a, classId }: { a: { id: string; set_id: string; audi
         </table>
         <p className="mt-3 text-xs text-muted">Жұмысты ЖИ тапсырылған бойда тексереді, сіз «ЖИ тексерді» батырмасынан қарап, өзгерте аласыз. «?» — ЖИ тексере алмаған ашық жауап, оны өзіңіз бағалайсыз. Робот белгісі — оқушы ЖИ кеңесін пайдаланды.</p>
       </section>
+      {tasks.some((t) => t.type === "open") && rows.filter((r) => r.sub_id).length >= 3 && <ClusterTool assignmentId={a.id} tasks={tasks.filter((t) => t.type === "open")} />}
       <section className="card" aria-labelledby="miss">
         <h2 id="miss" className="mb-3 text-xl font-bold">Жиі жіберілген қателер</h2>
         {wrong.length ? (

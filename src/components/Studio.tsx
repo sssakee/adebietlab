@@ -1,8 +1,8 @@
 "use client";
 import { useState, useTransition } from "react";
-import { Feather, LoaderCircle, Search, Sparkles, TrendingUp } from "lucide-react";
-import { bloomQuestion, errorHunt, poemWorkshop, type PoemReport } from "@/app/oqushy/studio/actions";
-import type { Bloom, Hunt } from "@/lib/ai/schemas";
+import { BookHeart, Feather, Highlighter, LoaderCircle, Search, Sparkles, TrendingUp } from "lucide-react";
+import { bloomQuestion, checkDiary, errorHunt, figuresInText, poemWorkshop, type PoemReport } from "@/app/oqushy/studio/actions";
+import type { Bloom, Diary, Figures, Hunt } from "@/lib/ai/schemas";
 import { BLOOM_LEVELS } from "@/lib/ai/prompts/studio";
 import { playSfx, sfx } from "./Sfx";
 
@@ -11,10 +11,14 @@ const TABS = [
   { id: "poem", label: "Ақын шеберханасы", icon: Feather },
   { id: "hunt", label: "ЖИ-дің қатесін тап", icon: Search },
   { id: "bloom", label: "Сұрақты өзің құр", icon: TrendingUp },
+  { id: "text", label: "Өз мәтініңді талда", icon: Highlighter },
+  { id: "diary", label: "Кейіпкер күнделігі", icon: BookHeart },
 ] as const;
 
-/** Three AI tools that make the student do the thinking: the AI comments, checks or plants mistakes. */
-export function Studio({ works }: { works: Work[] }) {
+type Hero = { id: string; name: string; work: string };
+
+/** AI tools that make the student do the thinking: the AI comments, checks or plants mistakes. */
+export function Studio({ works, heroes }: { works: Work[]; heroes: Hero[] }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("poem");
   return (
     <div className="flex flex-col gap-5">
@@ -26,7 +30,7 @@ export function Studio({ works }: { works: Work[] }) {
         ))}
       </div>
       <div role="tabpanel" key={tab} className="rise">
-        {tab === "poem" ? <PoemTool /> : tab === "hunt" ? <HuntTool works={works.filter((w) => w.long)} /> : <BloomTool works={works} />}
+        {tab === "poem" ? <PoemTool /> : tab === "hunt" ? <HuntTool works={works.filter((w) => w.long)} /> : tab === "bloom" ? <BloomTool works={works} /> : tab === "text" ? <FiguresTool /> : <DiaryTool heroes={heroes} />}
       </div>
     </div>
   );
@@ -214,6 +218,134 @@ function BloomTool({ works }: { works: Work[] }) {
           </ol>
           <p>{r.why}</p>
           <p className="rounded-2xl bg-gold-soft p-4"><b>Бір саты жоғары:</b> {r.better}</p>
+        </section>
+      )}
+    </div>
+  );
+}
+
+const DEVICE_TONE: Record<string, string> = { теңеу: "bg-accent-soft", эпитет: "bg-gold-soft", кейіптеу: "bg-green-soft", метафора: "bg-violet-soft", әсірелеу: "bg-red-soft", шендестіру: "bg-violet-faint", қайталау: "bg-soft" };
+
+/** The student's text with every found quote marked in the colour of its figure. */
+function Marked({ text, items }: { text: string; items: Figures["items"] }) {
+  const spans: { at: number; end: number; i: number }[] = [];
+  items.forEach((it, i) => {
+    const at = text.indexOf(it.quote);
+    if (at >= 0 && !spans.some((s) => at < s.end && at + it.quote.length > s.at)) spans.push({ at, end: at + it.quote.length, i });
+  });
+  spans.sort((a, b) => a.at - b.at);
+  const out: React.ReactNode[] = [];
+  let pos = 0;
+  for (const s of spans) {
+    out.push(text.slice(pos, s.at));
+    out.push(<mark key={s.at} className={`rounded px-0.5 text-ink ${DEVICE_TONE[items[s.i].device]}`}>{text.slice(s.at, s.end)}<sup className="ml-0.5 text-xs font-bold">{s.i + 1}</sup></mark>);
+    pos = s.end;
+  }
+  out.push(text.slice(pos));
+  return <p className="whitespace-pre-wrap leading-relaxed">{out}</p>;
+}
+
+function FiguresTool() {
+  const [text, setText] = useState("");
+  const [shown, setShown] = useState("");
+  const [r, setR] = useState<Figures | null>(null);
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <form
+        className="card flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            setError("");
+            const a = await figuresInText(text);
+            if ("error" in a) return setError(a.error);
+            setShown(text.trim());
+            setR(a.data);
+            sfx.ok();
+          });
+        }}
+      >
+        <p className="text-sm text-muted">Өз шығармаңды не эсседен үзінді қой. ЖИ ондағы теңеу, эпитет, кейіптеуді тауып, мәтініңнің өзінде белгілейді. Мәтінің сақталмайды.</p>
+        <div>
+          <label htmlFor="ft" className="label">Менің мәтінім</label>
+          <textarea id="ft" className="field leading-relaxed" rows={9} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Мысалы: Таң атты. Дала жібек кілем сияқты құлпырып жатыр…" />
+        </div>
+        <button className="btn-primary h-12 self-start px-6" disabled={pending}>
+          <Busy on={pending} /> Көркемдегіш құралдарды тап
+        </button>
+        {error && <p role="alert" className="font-bold text-red-ink">{error}</p>}
+      </form>
+      {r && (
+        <section className="card flex flex-col gap-4" aria-live="polite">
+          <Marked text={shown} items={r.items} />
+          {r.items.length ? (
+            <ol className="flex flex-col gap-2">
+              {r.items.map((it, i) => (
+                <li key={i} className={`rounded-2xl px-4 py-2 text-sm ${DEVICE_TONE[it.device]}`}>
+                  <b>{i + 1}. {it.device}:</b> «{it.quote}». {it.why}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-muted">Көркемдегіш құрал табылмады.</p>
+          )}
+          <p className="rounded-2xl bg-gold-soft p-4"><b>Кеңес:</b> {r.advice}</p>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function DiaryTool({ heroes }: { heroes: Hero[] }) {
+  const [hero, setHero] = useState(heroes[0]?.id ?? "");
+  const [text, setText] = useState("");
+  const [r, setR] = useState<Diary | null>(null);
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  const h = heroes.find((x) => x.id === hero);
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <form
+        className="card flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            setError("");
+            const a = await checkDiary(hero, text);
+            if ("error" in a) return setError(a.error);
+            setR(a.data);
+            playSfx(!a.data.conflicts.length);
+          });
+        }}
+      >
+        <div>
+          <label htmlFor="hero" className="label">Кейіпкер</label>
+          <select id="hero" className="field" value={hero} onChange={(e) => setHero(e.target.value)}>
+            {heroes.map((x) => <option key={x.id} value={x.id}>{x.name} · «{x.work}»</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="dt" className="label">{h ? `${h.name} күнделігі` : "Күнделік"}</label>
+          <textarea id="dt" className="field leading-relaxed" rows={9} maxLength={2500} value={text} onChange={(e) => setText(e.target.value)} placeholder="Бүгін таңертең… (кейіпкердің атынан, «мен» деп жаз)" />
+        </div>
+        <button className="btn-primary h-12 self-start px-6" disabled={pending}>
+          <Busy on={pending} /> Шығармамен салыстыр
+        </button>
+        {error && <p role="alert" className="font-bold text-red-ink">{error}</p>}
+      </form>
+      {r && (
+        <section className="card flex flex-col gap-3" aria-live="polite">
+          <h2 className="text-lg font-bold">Шығармаға сай</h2>
+          <ul className="flex flex-col gap-2">{r.matches.map((m, i) => <li key={i} className="rounded-2xl bg-green-soft px-4 py-2 text-sm">{m}</li>)}</ul>
+          {r.conflicts.length > 0 && (
+            <>
+              <h2 className="text-lg font-bold">Мазмұнға қайшы</h2>
+              <ul className="flex flex-col gap-2">{r.conflicts.map((m, i) => <li key={i} className="rounded-2xl bg-red-soft px-4 py-2 text-sm">{m}</li>)}</ul>
+            </>
+          )}
+          <p className="rounded-2xl bg-gold-soft p-4"><b>Кейіпкердің даусы:</b> {r.advice}</p>
         </section>
       )}
     </div>

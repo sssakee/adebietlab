@@ -7,6 +7,9 @@ import { levelFor } from "@/lib/grading";
 import { discoveries, streak } from "@/lib/queries";
 import { Mascot } from "@/components/Mascot";
 import { SkillRosette } from "@/components/SkillRosette";
+import { Yurt } from "@/components/Yurt";
+import { Avatar } from "@/components/Avatar";
+import { cleanLook, nextUnlock } from "@/lib/avatar";
 import { groupSkills, scored } from "@/lib/skills";
 
 export const metadata = { title: "Жетістіктер" };
@@ -38,6 +41,8 @@ export default async function Achievements() {
         group by (at at time zone 'Asia/Almaty')::date) d), 0) as best_day,
       coalesce((select max(best)::int from quiz_results where student_id = ${u.id} and quiz not like 'zhumbaq:%'), 0) as best_quiz`;
   const lvl = levelFor(u.points);
+  const [{ avatar }] = await sql<{ avatar: unknown }[]>`select avatar from profiles where id = ${u.id}`;
+  const next = nextUnlock(u.points);
   const badges = [
     { name: "Өлең зерттеушісі", text: "Өлеңнің өлшемі мен ұйқасын дұрыс анықтадың", got: c.olen },
     { name: "Картограф", text: "Кейіпкер картасындағы барлық байланысты таптың", got: c.map },
@@ -60,7 +65,7 @@ export default async function Achievements() {
   return (
     <div className="flex flex-col gap-6">
       <section className="relative overflow-hidden rounded-[32px] hero-bg p-8 text-white">
-        <Mascot size={130} className="float absolute bottom-0 right-6 hidden sm:block" />
+        <Mascot size={130} mood="support" className="float absolute bottom-0 right-6 hidden sm:block" />
         <p className="text-sm font-bold text-white/90">{u.class_name}</p>
         <h1 className="mt-1 text-4xl font-bold">
           <SplitText text={u.full_name} />
@@ -71,6 +76,14 @@ export default async function Achievements() {
           <span className="flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 font-bold"><Flame className="size-5 text-[#ff9b7f]" aria-hidden="true" /> <span className="num">{days}</span> күн қатарынан</span>
         </div>
       </section>
+      <Link href="/oqushy/beyne" data-nav="forward" className="card flex items-center gap-4">
+        <Avatar look={cleanLook(avatar, u.points)} size={72} label="" />
+        <span className="flex-1">
+          <span className="block text-lg font-bold">Менің бейнем</span>
+          <span className="block text-sm text-muted">{next ? `Ұлттық киім мен бұйым ұпайға ашылады. Келесісі — ${next.name}: тағы ${next.need} ұпай.` : "Барлық киім ашылды: бейнеңді киіндір"}</span>
+        </span>
+        <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+      </Link>
       <Link href="/oqushy/zhyl" data-nav="forward" className="card flex items-center gap-4 bg-gold-soft">
         <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gold text-on-gold tile" aria-hidden="true">
           <CalendarHeart className="size-7" />
@@ -95,6 +108,11 @@ export default async function Achievements() {
         <h2 id="map" className="text-xl font-bold">Сауат картасы</h2>
         <p className="mb-5 mt-1 text-sm text-muted">Алты дағдың — алты жапырақ. Дағды өскен сайын жапырақ үлкейіп, түсі қаныға түседі.</p>
         <SkillRosette scores={groupSkills(bySkill)} />
+      </section>
+      <section className="card" aria-labelledby="yurt">
+        <h2 id="yurt" className="text-xl font-bold">Менің киіз үйім</h2>
+        <p className="mb-5 mt-1 text-sm text-muted">Әр дағды киіз үйдің бір бөлігін тұрғызады: кереге, есік, уық, туырлық, басқұр, шаңырақ.</p>
+        <Yurt scores={groupSkills(bySkill)} />
       </section>
       <section className="card" aria-labelledby="b">
         <h2 id="b" className="mb-4 text-xl font-bold">Белгілер</h2>

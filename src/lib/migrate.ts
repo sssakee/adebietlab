@@ -71,6 +71,68 @@ alter table app.work_ai enable row level security;
 alter table app.assignments add column if not exists opens_at timestamptz;
 alter table app.submissions add column if not exists revisions jsonb not null default '{}';
 alter table app.classes add column if not exists goal int check (goal between 10 and 100000);
+create table if not exists app.work_audio (
+  work_id uuid primary key references app.works on delete cascade,
+  mp3 bytea not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists app.task_hints (
+  task_id uuid primary key references app.tasks on delete cascade,
+  steps jsonb not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists app.hint_steps (
+  student_id uuid not null references app.profiles on delete cascade,
+  task_id uuid not null references app.tasks on delete cascade,
+  steps int not null check (steps between 1 and 3),
+  primary key (student_id, task_id)
+);
+
+create table if not exists app.class_rewards (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references app.classes on delete cascade,
+  title text not null check (length(title) between 2 and 80),
+  cost int not null check (cost between 1 and 5000),
+  created_at timestamptz not null default now()
+);
+create table if not exists app.reward_claims (
+  id uuid primary key default gen_random_uuid(),
+  reward_id uuid not null references app.class_rewards on delete cascade,
+  student_id uuid not null references app.profiles on delete cascade,
+  cost int not null,
+  status text not null default 'asked' check (status in ('asked', 'given')),
+  at timestamptz not null default now()
+);
+
+create table if not exists app.student_questions (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references app.classes on delete cascade,
+  author_id uuid not null references app.profiles on delete cascade,
+  q text not null check (length(q) between 8 and 300),
+  options jsonb not null,
+  answer int not null check (answer between 0 and 3),
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists app.set_likes (
+  set_id uuid not null references app.task_sets on delete cascade,
+  teacher_id uuid not null references app.profiles on delete cascade,
+  primary key (set_id, teacher_id)
+);
+alter table app.profiles add column if not exists avatar jsonb not null default '{}';
+alter table app.class_members add column if not exists clan smallint check (clan between 0 and 3);
+alter table app.task_sets add column if not exists shared boolean not null default false;
+alter table app.task_sets add column if not exists review jsonb;
+alter table app.submissions add column if not exists reviewed_at timestamptz;
+alter table app.work_audio enable row level security;
+alter table app.task_hints enable row level security;
+alter table app.hint_steps enable row level security;
+alter table app.class_rewards enable row level security;
+alter table app.reward_claims enable row level security;
+alter table app.student_questions enable row level security;
+alter table app.set_likes enable row level security;
 alter table app.points_log enable row level security;
 alter table app.quiz_results enable row level security;
 alter table app.words enable row level security;

@@ -6,9 +6,11 @@ import { checkMessage } from "@/lib/safety";
 import { sql } from "@/lib/db";
 import { seesAssignment } from "@/lib/queries";
 import { AiError, generateJson, isMock } from "@/lib/ai";
-import { MistakeSchema } from "@/lib/ai/schemas";
+import { MistakeSchema, ThinkSchema } from "@/lib/ai/schemas";
+import { THINK_SYSTEM, thinkUser } from "@/lib/ai/prompts/studio";
+import { readFile } from "@/lib/ocr";
 import { MISTAKE_SYSTEM, mistakeUser } from "@/lib/ai/prompts/mistake";
-import { mockMistake } from "@/lib/ai/mock";
+import { mockMistake, mockThink } from "@/lib/ai/mock";
 import { aiUsedToday, logAiRequest, STUDENT_LIMIT } from "@/lib/ai-quota";
 import { formatAnswer, type DbTask } from "@/components/TaskFields";
 
@@ -81,4 +83,62 @@ export async function reviseAnswer(assignmentId: string, taskId: string, text: s
   revalidatePath("/mugalim", "layout");
   if (err) return { error: err };
   return { before, after, feedback: n.ai_suggestions[taskId]?.feedback ?? "" };
+}
+
+export type ThinkResult = { steps: string[] } | { error: string };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * «Ойлан»: opens hint steps one by one (direction → where in the text → half a model). The three
+ * steps are made once per task and kept; each step a student opens costs 2 of the
+ * assignment's points, counted at submission. Not after submitting, and not where AI help is off.
+ */
+export async function thinkHint(assignmentId: string, taskId: string, step: number): Promise<ThinkResult> {
+  const u = await requireRole("student");
+  const n = Math.min(3, Math.max(1, Math.round(Number(step)) || 1));
+  if (!UUID.test(assignmentId) || !UUID.test(taskId)) return { error: "Тапсырма табылмады." };
+  const [t] = await sql<(DbTask & { material: string; ai_mode: string; done: boolean })[]>`
+    select t.id, t.type, t.prompt, t.options, t.answer_key, t.criteria, t.points, t.source_ref, ts.material_text as material, a.ai_mode,
+      exists (select 1 from submissions s where s.assignment_id = a.id and s.student_id = ${u.id}) as done
+    from assignments a join task_sets ts on ts.id = a.set_id join tasks t on t.set_id = ts.id
+    where a.id = ${assignmentId} and t.id = ${taskId} and a.class_id = ${u.class_id} and ${seesAssignment(u.id)}`;
+  if (!t) return { error: "Тапсырма табылмады." };
+  if (t.done) return { error: "Жұмыс тапсырылды." };
+  if (t.ai_mode === "off") return { error: "Бұл тапсырмада мұғалім ЖИ көмегін өшірген." };
+
+  let [kept] = await sql<{ steps: string[] }[]>`select steps from task_hints where task_id = ${t.id}`;
+  if (!kept) {
+    if ((await aiUsedToday(u.id)) >= STUDENT_LIMIT) return { error: `Бүгінгі ${STUDENT_LIMIT} ЖИ сұрағының шегі бітті.` };
+    try {
+      const p = { prompt: t.prompt, type: t.type, options: t.options, key: formatAnswer(t, t.answer_key), criteria: t.criteria, source: t.source_ref, material: t.material.slice(0, 4000) };
+      const r = isMock() ? { data: mockThink(p), usage: undefined } : await generateJson(THINK_SYSTEM, thinkUser(p), ThinkSchema);
+      await logAiRequest(u.id, r.usage);
+      await sql`insert into task_hints (task_id, steps) values (${t.id}, ${sql.json(r.data.steps)}) on conflict do nothing`;
+      kept = { steps: r.data.steps };
+    } catch (e) {
+      console.error(e);
+      return { error: e instanceof AiError ? e.userMessage : "Кеңес жасалмады. Сәлден кейін қайта көр." };
+    }
+  }
+  const [h] = await sql<{ steps: number }[]>`insert into hint_steps (student_id, task_id, steps) values (${u.id}, ${t.id}, ${n})
+    on conflict (student_id, task_id) do update set steps = greatest(hint_steps.steps, excluded.steps) returning steps`;
+  await sql`insert into ai_hints values (${assignmentId}, ${u.id}) on conflict do nothing`;
+  return { steps: kept.steps.slice(0, h.steps) };
+}
+
+/** Дәптер суреті: the AI copies a handwritten answer off a photo, the student checks it before submitting. */
+export async function readNotebook(f: FormData): Promise<{ text: string } | { error: string }> {
+  const u = await requireRole("student");
+  const file = f.get("photo");
+  if (!(file instanceof File) || !file.size) return { error: "Суретті таңда." };
+  if ((await aiUsedToday(u.id)) >= STUDENT_LIMIT) return { error: `Бүгінгі ${STUDENT_LIMIT} ЖИ сұрағының шегі бітті. Жауабыңды қолмен тер.` };
+  try {
+    const r = await readFile(file, "notebook");
+    await logAiRequest(u.id, r.usage);
+    if (!r.text) return { error: "Суреттен мәтін оқылмады. Жарықта, тік түсіріп көр." };
+    return { text: r.text.slice(0, 4000) };
+  } catch (e) {
+    console.error(e);
+    return { error: e instanceof AiError ? e.userMessage : "Сурет оқылмады. Қайта көр." };
+  }
 }

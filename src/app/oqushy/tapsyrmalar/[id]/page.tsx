@@ -105,12 +105,12 @@ export default async function AssignmentPage({ params }: PageProps<"/oqushy/taps
           {a.inclusive ? (
             <>
               <p className="rounded-2xl bg-accent-soft p-4 font-medium">Асықпа. Тапсырмалар бір-бірлеп ашылады: біреуін орындап, «Келесі» батырмасын бас. Артқа қайтып, жауабыңды түзете аласың.</p>
-              <StepByStep steps={tasks.map((t, i) => <TaskFields key={t.id} t={t} n={i + 1} />)} footer={<Submit className="btn-primary h-14 px-8">Тапсыру</Submit>} />
+              <StepByStep steps={tasks.map((t, i) => <TaskFields key={t.id} t={t} n={i + 1} hint={a.ai_mode === "off" ? undefined : id} />)} footer={<Submit className="btn-primary h-14 px-8">Тапсыру</Submit>} />
             </>
           ) : (
             <>
               {tasks.map((t, i) => (
-                <TaskFields key={t.id} t={t} n={i + 1} />
+                <TaskFields key={t.id} t={t} n={i + 1} hint={a.ai_mode === "off" ? undefined : id} />
               ))}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
                 <p className="text-sm text-muted">Тапсырғаннан кейін жұмысыңды ЖИ бірден тексеріп, пікір жазады. Мұғалім нәтижені қарап отырады.</p>
