@@ -124,6 +124,7 @@ create table submissions (
   used_ai_hint boolean not null default false,
   submitted_at timestamptz not null default now(),
   ai_graded boolean not null default false,    -- the AI checked it; false once the teacher saves their own grade
+  revisions jsonb not null default '{}',       -- task id → { before, before_score }: one rewrite after the AI feedback
   unique (assignment_id, student_id)
 );
 

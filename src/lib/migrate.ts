@@ -69,6 +69,7 @@ create table if not exists app.work_ai (
 );
 alter table app.work_ai enable row level security;
 alter table app.assignments add column if not exists opens_at timestamptz;
+alter table app.submissions add column if not exists revisions jsonb not null default '{}';
 alter table app.classes add column if not exists goal int check (goal between 10 and 100000);
 alter table app.points_log enable row level security;
 alter table app.quiz_results enable row level security;

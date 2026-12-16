@@ -13,7 +13,7 @@ import { answerText } from "@/lib/task-sheet";
 
 export const metadata = { title: "Бағалау" };
 
-type Sub = { id: string; full_name: string; title: string; class_id: string; assignment_id: string; set_id: string; answers: Record<string, unknown>; auto_scores: Record<string, number>; teacher_scores: Record<string, number>; ai_suggestions: Record<string, { suggested_score: number; feedback: string }>; feedback: string; used_ai_hint: boolean; status: string; ai_graded: boolean };
+type Sub = { id: string; full_name: string; title: string; class_id: string; assignment_id: string; set_id: string; answers: Record<string, unknown>; auto_scores: Record<string, number>; teacher_scores: Record<string, number>; ai_suggestions: Record<string, { suggested_score: number; feedback: string }>; feedback: string; used_ai_hint: boolean; status: string; ai_graded: boolean; revisions: Record<string, { before: unknown; before_score: number }> };
 
 export default async function Grade({ params, searchParams }: PageProps<"/mugalim/natizheler/[id]">) {
   const u = await requireRole("teacher");
@@ -79,6 +79,12 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
               <h2 className="mt-1 text-lg font-bold">{t.prompt}</h2>
               <AnswerKey t={t} answer={false} />
               <blockquote className="mt-3 whitespace-pre-wrap rounded-2xl bg-soft p-4">{String(s.answers[t.id] ?? "—")}</blockquote>
+              {s.revisions?.[t.id] && (
+                <details className="mt-2 text-sm">
+                  <summary className="cursor-pointer font-bold text-muted">Оқушы ЖИ пікірінен кейін жақсартты · бұрынғы балы {s.revisions[t.id].before_score}</summary>
+                  <blockquote className="mt-2 whitespace-pre-wrap rounded-2xl bg-soft p-3 text-muted">{String(s.revisions[t.id].before || "—")}</blockquote>
+                </details>
+              )}
               {ai && (
                 <div className="mt-3 rounded-2xl border-2 border-violet-soft p-4 text-sm">
                   <p className="font-bold text-violet">ЖИ бағасы: {ai.suggested_score} / {t.points} балл</p>

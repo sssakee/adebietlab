@@ -12,6 +12,7 @@ import { LabHeader } from "../../zertkhana/LabHeader";
 import { Submit } from "@/components/Submit";
 import { StepByStep } from "@/components/StepByStep";
 import { WhyWrong } from "@/components/WhyWrong";
+import { Revise } from "@/components/Revise";
 
 export const metadata = { title: "Тапсырма" };
 
@@ -40,8 +41,8 @@ export default async function AssignmentPage({ params }: PageProps<"/oqushy/taps
 
   const [set] = await sql<{ id: string; ai_generated: boolean; kind: SetKind; inclusive: boolean }[]>`select ts.id, ts.ai_generated, ts.kind, ts.inclusive from assignments a join task_sets ts on ts.id = a.set_id where a.id = ${id}`;
   const tasks = await sql<DbTask[]>`select id, type, prompt, options, answer_key, criteria, points, source_ref from tasks where set_id = ${set.id} order by position`;
-  const [sub] = await sql<{ answers: Record<string, unknown>; auto_scores: Record<string, number>; teacher_scores: Record<string, number>; ai_suggestions: Record<string, { feedback?: string }>; feedback: string; used_ai_hint: boolean; ai_graded: boolean }[]>`
-    select answers, auto_scores, teacher_scores, ai_suggestions, feedback, used_ai_hint, ai_graded from submissions where assignment_id = ${id} and student_id = ${u.id}`;
+  const [sub] = await sql<{ answers: Record<string, unknown>; auto_scores: Record<string, number>; teacher_scores: Record<string, number>; ai_suggestions: Record<string, { feedback?: string }>; feedback: string; used_ai_hint: boolean; ai_graded: boolean; revisions: Record<string, { before_score: number }> }[]>`
+    select answers, auto_scores, teacher_scores, ai_suggestions, feedback, used_ai_hint, ai_graded, revisions from submissions where assignment_id = ${id} and student_id = ${u.id}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -87,6 +88,12 @@ export default async function AssignmentPage({ params }: PageProps<"/oqushy/taps
                   </p>
                   {t.type !== "open" && got !== undefined && got < t.points && <WhyWrong assignmentId={id} taskId={t.id} />}
                   {t.type === "open" && sub.ai_suggestions[t.id]?.feedback && <p className="mt-1 text-sm">{sub.ai_graded ? "ЖИ" : "Пікір"}: {sub.ai_suggestions[t.id].feedback}</p>}
+                  {t.type === "open" && sub.revisions[t.id] && (
+                    <p className="mt-1 text-sm font-bold text-green-ink">Жақсартылған жауап: бұрын {sub.revisions[t.id].before_score} / {t.points} → қазір {got ?? 0} / {t.points} балл</p>
+                  )}
+                  {t.type === "open" && sub.ai_graded && !sub.revisions[t.id] && got !== undefined && got < t.points && (
+                    <Revise assignmentId={id} taskId={t.id} answer={String(sub.answers[t.id] ?? "")} max={t.points} />
+                  )}
                 </li>
               );
             })}

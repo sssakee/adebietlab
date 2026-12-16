@@ -1,5 +1,8 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
+import { aiGrade } from "@/lib/ai-grade";
+import { checkMessage } from "@/lib/safety";
 import { sql } from "@/lib/db";
 import { seesAssignment } from "@/lib/queries";
 import { AiError, generateJson, isMock } from "@/lib/ai";
@@ -39,4 +42,43 @@ export async function explainMistake(assignmentId: string, taskId: string): Prom
     console.error(e);
     return { error: e instanceof AiError ? e.userMessage : `Түсіндірме жасалмады. Дұрыс жауап: «${right}».` };
   }
+}
+
+export type ReviseResult = { before: number; after: number; feedback: string } | { error: string };
+
+/**
+ * Жақсарту циклі: after the AI feedback a student may rewrite one open answer once. The AI checks it
+ * again; only that task's score and comment change, the old answer stays for the teacher to compare.
+ */
+export async function reviseAnswer(assignmentId: string, taskId: string, text: string): Promise<ReviseResult> {
+  const u = await requireRole("student");
+  const answer = String(text ?? "").trim().slice(0, 4000);
+  if (answer.length < 10) return { error: "Жауабыңды толығырақ жаз." };
+  const check = checkMessage(answer);
+  if (!check.ok) return { error: check.message };
+  const [s] = await sql<{ id: string; answers: Record<string, unknown>; teacher_scores: Record<string, number>; ai_suggestions: Record<string, { suggested_score: number; feedback: string }>; ai_graded: boolean; revisions: Record<string, unknown>; points: number; type: string }[]>`
+    select s.id, s.answers, s.teacher_scores, s.ai_suggestions, s.ai_graded, s.revisions, t.points, t.type
+    from submissions s join assignments a on a.id = s.assignment_id join tasks t on t.set_id = a.set_id
+    where s.assignment_id = ${assignmentId} and s.student_id = ${u.id} and t.id = ${taskId} and ${seesAssignment(u.id)}`;
+  if (!s || s.type !== "open") return { error: "Бұл тапсырманы қайта жазуға болмайды." };
+  if (!s.ai_graded) return { error: "Жұмысыңды мұғалім бағалады: енді өзгертуге болмайды." };
+  if (s.revisions[taskId]) return { error: "Бұл жауапты бір рет жақсарттың." };
+  const before = s.teacher_scores[taskId] ?? 0;
+  if (before >= s.points) return { error: "Бұл жауапқа толық балл алдың." };
+
+  await sql`update submissions set answers = answers || ${sql.json({ [taskId]: answer })},
+    revisions = revisions || ${sql.json({ [taskId]: { before: s.answers[taskId] ?? "", before_score: before } })} where id = ${s.id}`;
+  const err = await aiGrade(s.id);
+  const [n] = await sql<{ teacher_scores: Record<string, number>; ai_suggestions: Record<string, { suggested_score: number; feedback: string }> }[]>`
+    select teacher_scores, ai_suggestions from submissions where id = ${s.id}`;
+  // Other answers keep their earlier score and comment: only the rewritten one is graded anew.
+  // A rewrite never costs points: the better of the two scores stays.
+  const after = err ? before : Math.max(before, n.teacher_scores[taskId] ?? before);
+  const sugg = { ...s.ai_suggestions, [taskId]: err ? s.ai_suggestions[taskId] : n.ai_suggestions[taskId] };
+  const scores = { ...s.teacher_scores, [taskId]: after };
+  await sql`update submissions set teacher_scores = ${sql.json(scores)}, ai_suggestions = ${sql.json(sugg)}, status = 'graded', ai_graded = true where id = ${s.id}`;
+  revalidatePath(`/oqushy/tapsyrmalar/${assignmentId}`);
+  revalidatePath("/mugalim", "layout");
+  if (err) return { error: err };
+  return { before, after, feedback: n.ai_suggestions[taskId]?.feedback ?? "" };
 }
