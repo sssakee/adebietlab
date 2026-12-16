@@ -22,12 +22,14 @@ test("teacher generates, approves and assigns a task set", async ({ page }) => {
 
 test("teacher generates an inclusive БЖБ", async ({ page }) => {
   await loginTeacher(page);
+  // БЖБ has its own page, listed under «Тапсырма жасау» in the menu
   await page.goto("/mugalim/zhasau");
+  await page.getByRole("link", { name: /БЖБ/ }).first().click();
+  await page.waitForURL(/\/mugalim\/zhasau\/bzhb/);
   await page.fill("#text", MATERIAL);
   await page.fill("#title", "E2E БЖБ");
-  await page.selectOption("#kind", "bzhb");
   await page.getByLabel("Инклюзивті нұсқа").check();
-  await page.getByRole("button", { name: "Тапсырма жасау" }).last().click();
+  await page.getByRole("button", { name: "БЖБ жасау" }).click();
   await page.waitForURL(/\/mugalim\/bank\//, { timeout: 45_000 });
   await expect(page.getByText("Бөлім бойынша жиынтық бағалау (БЖБ)")).toBeVisible();
   await expect(page.getByText("Инклюзивті нұсқа", { exact: true })).toBeVisible();

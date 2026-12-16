@@ -1,6 +1,7 @@
 // Deterministic stand-ins for the AI when AI_MOCK=true (no API key needed).
 // They derive tasks from the material with simple rules, so the demo still reflects the input.
-import type { CreativeFeedback, Feedback, Generation, Grade, Task, WordExplanation } from "./schemas";
+import type { CreativeFeedback, Feedback, Generation, Grade, GroupPlan, LessonPlan, Task, WordExplanation } from "./schemas";
+import { THEMES } from "../groups";
 import type { AiMode } from "./prompts/chat";
 
 const DISTRACTORS = ["ғарыш", "компьютер", "мұхит", "пойыз", "телефон"];
@@ -175,5 +176,42 @@ export function mockCreative(text: string): CreativeFeedback {
     scores: n < 40 ? [1, 1, 1] : [2, 1, 2],
     comment: `Демо режим: бұл ЖИ-сіз ережемен берілген пікір. Жұмысың ${n} сөзден тұрады${n < 40 ? ", ойыңды кеңейтуге болады" : ", ойың толық жазылған"}.`,
     tip: "Кейіпкердің бір сөзін не ісін мысалға алып, ойыңды дәлелде.",
+  };
+}
+
+/** Demo group plan: names from a ready theme, and the usual group-work tasks in turn. */
+export function mockGroups(count: number, topic: string): GroupPlan {
+  const about = topic ? `«${topic.slice(0, 60)}» тақырыбы бойынша` : "Мәтін бойынша";
+  const tasks = [
+    `${about} басты кейіпкерге мінездеме беріңіз: мінезін көрсететін 3 әрекетін мәтіннен табыңыз.`,
+    `${about} көркемдегіш құралдарды (теңеу, эпитет, кейіптеу) тауып, кестеге жазыңыз.`,
+    `${about} кластер құрастырып, постерге салыңыз.`,
+    `${about} басқа топтарға 3 сұрақ құрастырыңыз: біреуі «Неге?» деп басталсын.`,
+    `${about} негізгі ойды бір сөйлеммен жазып, оны 2 дәлелмен қорғаңыз.`,
+    `${about} синквейн құрастырыңыз.`,
+    `${about} оқиғаны басқа кейіпкердің көзімен қысқа айтып беріңіз.`,
+    `${about} шығармадағы бір көріністі сахналап көрсетіңіз.`,
+  ];
+  const look = THEMES[3].groups;
+  return { groups: Array.from({ length: count }, (_, i) => ({ ...look[i], motto: "Бірлік бар жерде — білім бар!", task: tasks[i] })) };
+}
+
+/** Demo ҚМЖ: the usual three stages around the set's own tasks. */
+export function mockLessonPlan(p: { title: string; objective: string; tasks: number }): LessonPlan {
+  const nums = Array.from({ length: p.tasks }, (_, i) => i + 1).join(", ");
+  return {
+    topic: p.title,
+    objectives: [p.objective || "Шығарманың тақырыбы мен идеясын анықтау"],
+    goals: { all: "Шығарманың мазмұнын айтып, негізгі кейіпкерлерді атайды.", most: "Тақырып пен идеяны мәтіннен мысалмен дәлелдейді.", some: "Шығарманы басқа шығармамен салыстырып, өз пікірін негіздейді." },
+    criteria: ["Шығарманың тақырыбын анықтайды", "Мәтіннен дәлел келтіреді", "Өз пікірін дәлелдейді"],
+    language: "Пәндік лексика: тақырып, идея, кейіпкер, көркемдегіш құрал. Диалог: «Менің ойымша…», «Мәтінде айтылғандай…»",
+    values: "Білім мен ынтымақ: оқушылар бір-бірін тыңдап, бірлесіп жұмыс істейді.",
+    stages: [
+      { stage: "Сабақтың басы", minutes: 5, teacher: "Сәлемдесу, ынтымақтастық атмосферасын қалыптастыру. «Ой қозғау» сұрағы арқылы тақырыпқа шығу.", students: "Сұраққа жауап беріп, тақырыпты болжайды.", assessment: "Мадақтау, ауызша кері байланыс", resources: "Слайд, тақта" },
+      { stage: "Сабақтың ортасы", minutes: 30, teacher: `Жинақтағы ${nums}-тапсырмаларды кезең-кезеңімен береді: алдымен жеке, сосын жұптық, соңында топтық жұмыс.`, students: "Тапсырмаларды орындап, жауабын дәлелдейді, топ болып қорғайды.", assessment: "Дескриптор бойынша бағалау, «Екі жұлдыз, бір тілек»", resources: "ӘдебиетLab тапсырма парағы, мәтін" },
+      { stage: "Сабақтың соңы", minutes: 10, teacher: "Сабақты қорытындылау, үй тапсырмасын түсіндіру, рефлексия ұйымдастыру.", students: "«Бүгін мен… білдім, … қиын болды» деп рефлексия жазады.", assessment: "Рефлексия парағы", resources: "Стикерлер" },
+    ],
+    differentiation: "Қолдау қажет оқушыға тірек сөздер мен үлгі жауап беріледі; қабілетті оқушы қосымша салыстыру тапсырмасын орындайды.",
+    reflection: "Сабақ мақсатына жеттік пе? Қай тапсырма қиын болды? Келесі сабақта нені өзгертемін?",
   };
 }

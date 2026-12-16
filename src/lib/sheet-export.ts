@@ -1,5 +1,5 @@
 import { deflateRawSync } from "node:zlib";
-import { SET_KIND_LABEL, TASK_TYPE_LABEL, type SetKind, type Task } from "./ai/schemas";
+import { SET_KIND_LABEL, TASK_TYPE_LABEL, type LessonPlan, type SetKind, type Task } from "./ai/schemas";
 import { answerText, letter, parseCriteria } from "./task-sheet";
 
 // A БЖБ/ТЖБ paper as plain blocks, then the same blocks as a Word file or a print page.
@@ -12,7 +12,8 @@ export type Block =
   | { t: "p"; runs: Run[]; small?: boolean }
   | { t: "task"; text: string }
   | { t: "lines"; n: number }
-  | { t: "table"; head: string[]; rows: string[][]; widths: number[] };
+  | { t: "table"; head: string[]; rows: string[][]; widths: number[] }
+  | { t: "break" };
 
 const p = (...runs: (Run | string)[]): Block => ({ t: "p", runs: runs.map((r) => (typeof r === "string" ? { text: r } : r)) });
 const b = (text: string): Run => ({ text, bold: true });
@@ -82,6 +83,38 @@ export function buildSheet(set: SheetSet, tasks: Task[], forTeacher: boolean): B
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const runsHtml = (rs: Run[]) => rs.map((r) => (r.bold ? `<b>${esc(r.text)}</b>` : esc(r.text))).join("");
 
+/** A ҚМЖ as blocks: the header table the school form asks for, then the lesson stage by stage. */
+export function lessonPlanSheet(plan: LessonPlan, grade: number): Block[] {
+  const total = plan.stages.reduce((s, x) => s + x.minutes, 0);
+  return [
+    { t: "title", text: "Қысқа мерзімді жоспар" },
+    {
+      t: "table", head: ["Бөлім", "Мазмұны"], widths: [30, 70],
+      rows: [
+        ["Пән", "Қазақ әдебиеті"],
+        ["Педагогтің аты-жөні", ""],
+        ["Күні", ""],
+        ["Сынып", `${grade}-сынып. Қатысқандар саны: ___ Қатыспағандар саны: ___`],
+        ["Сабақтың тақырыбы", plan.topic],
+        ["Оқу бағдарламасына сәйкес оқу мақсаттары", plan.objectives.join("\n")],
+        ["Сабақтың мақсаты", `Барлық оқушы: ${plan.goals.all}\nОқушылардың басым бөлігі: ${plan.goals.most}\nКейбір оқушылар: ${plan.goals.some}`],
+        ["Бағалау критерийлері", plan.criteria.map((c, i) => `${i + 1}. ${c}`).join("\n")],
+        ["Тілдік мақсат", plan.language],
+        ["Құндылықтарды дарыту", plan.values],
+      ],
+    },
+    { t: "task", text: `Сабақтың барысы (${total} минут)` },
+    {
+      t: "table", head: ["Кезең, уақыты", "Педагогтің әрекеті", "Оқушының әрекеті", "Бағалау", "Ресурстар"], widths: [14, 32, 24, 16, 14],
+      rows: plan.stages.map((x) => [`${x.stage}\n${x.minutes} мин`, x.teacher, x.students, x.assessment, x.resources]),
+    },
+    { t: "task", text: "Саралау" },
+    p(plan.differentiation),
+    { t: "task", text: "Рефлексия" },
+    p(plan.reflection),
+  ];
+}
+
 export function sheetHtml(title: string, blocks: Block[]): string {
   const body = blocks
     .map((x) => {
@@ -89,6 +122,7 @@ export function sheetHtml(title: string, blocks: Block[]): string {
       if (x.t === "task") return `<h2>${esc(x.text)}</h2>`;
       if (x.t === "p") return `<p${x.small ? ' class="s"' : ""}>${runsHtml(x.runs)}</p>`;
       if (x.t === "lines") return `<div class="lines" style="height:${x.n * 9}mm"></div>`;
+      if (x.t === "break") return `<div class="brk"></div>`;
       const head = x.head.some(Boolean) ? `<thead><tr>${x.head.map((h, i) => `<th style="width:${x.widths[i]}%">${esc(h)}</th>`).join("")}</tr></thead>` : "";
       return `<table${x.head.some(Boolean) ? "" : ' class="plain"'}>${head}<tbody>${x.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
     })
@@ -102,9 +136,10 @@ h1{font-size:16pt;text-align:center;margin:0 0 4mm}
 h2{font-size:12pt;margin:6mm 0 2mm;break-after:avoid}
 p{margin:1mm 0}.s{font-size:10.5pt}
 table{width:100%;border-collapse:collapse;margin:2mm 0;break-inside:avoid}
-th,td{border:1px solid #000;padding:1.5mm 2mm;text-align:left;vertical-align:top}
+th,td{border:1px solid #000;padding:1.5mm 2mm;text-align:left;vertical-align:top;white-space:pre-line}
 th{background:#eee}table.plain td{border:0;padding:1mm 2mm}
 td:last-child:not(:first-child){text-align:center}table.plain td:last-child{text-align:left}
+.brk{break-after:page;height:0}@media screen{.brk{border-top:2px dashed #999;margin:10mm 0}}
 .lines{background:repeating-linear-gradient(transparent 0 8.6mm,#999 8.6mm 9mm);margin:2mm 0}
 .bar{position:sticky;top:0;display:flex;gap:8px;justify-content:center;padding:10px;background:#f4f7ff;border-bottom:1px solid #d3e0fa;font:600 14px system-ui,sans-serif}
 .bar button{font:inherit;padding:10px 18px;border-radius:999px;border:0;background:#0f5cf2;color:#fff;cursor:pointer}
@@ -127,7 +162,7 @@ function tableXml(x: Extract<Block, { t: "table" }>) {
   const W = 9600; // twips across an A4 text column
   const border = x.head.some(Boolean) ? "single" : "nil";
   const cell = (text: string, i: number, bold = false) =>
-    `<w:tc><w:tcPr><w:tcW w:w="${Math.round((W * x.widths[i]) / 100)}" w:type="dxa"/></w:tcPr>${para([{ text, bold }], { size: 22 })}</w:tc>`;
+    `<w:tc><w:tcPr><w:tcW w:w="${Math.round((W * x.widths[i]) / 100)}" w:type="dxa"/></w:tcPr>${text.split("\n").map((line) => para([{ text: line, bold }], { size: 22 })).join("")}</w:tc>`;
   const rows = [...(x.head.some(Boolean) ? [x.head.map((h, i) => cell(h, i, true))] : []), ...x.rows.map((r) => r.map((c, i) => cell(c, i)))];
   const edges = ["top", "left", "bottom", "right", "insideH", "insideV"].map((e) => `<w:${e} w:val="${border}" w:sz="4" w:color="000000"/>`).join("");
   return `<w:tbl><w:tblPr><w:tblW w:w="${W}" w:type="dxa"/><w:tblBorders>${edges}</w:tblBorders></w:tblPr><w:tblGrid>${x.widths.map((w) => `<w:gridCol w:w="${Math.round((W * w) / 100)}"/>`).join("")}</w:tblGrid>${rows.map((r) => `<w:tr>${r.join("")}</w:tr>`).join("")}</w:tbl>${para([{ text: "" }], { size: 8 })}`;
@@ -140,6 +175,7 @@ function documentXml(blocks: Block[]) {
       if (x.t === "task") return para([{ text: x.text, bold: true }], { before: 200, keep: true });
       if (x.t === "p") return para(x.runs, { size: x.small ? 21 : 24 });
       if (x.t === "lines") return Array.from({ length: x.n }, () => para([{ text: "_".repeat(78) }], { before: 120 })).join("");
+      if (x.t === "break") return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
       return tableXml(x);
     })
     .join("");

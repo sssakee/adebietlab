@@ -469,3 +469,24 @@
   [data-nav="back"] .page-enter { --px: -28px; animation-duration: 0.3s; animation-timing-function: var(--out); }
   [data-nav="tab"] .page-enter { --py: 14px; animation-duration: 0.35s; animation-timing-function: var(--spring); }
 }
+
+/* Group maker: the cards are dealt one by one. */
+@keyframes deal {
+  from { opacity: 0; translate: 0 -24px; rotate: -6deg; scale: 0.85; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .deal {
+    animation: deal 0.5s var(--spring) both;
+    animation-delay: calc(var(--i, 0) * 70ms);
+  }
+}
+
+/* A print sheet is portalled to <body>; when one is there, only it is printed. */
+.print-sheet { display: none; }
+@media print {
+  body:has(> .print-sheet) > :not(.print-sheet) { display: none !important; }
+  body:has(> .print-sheet) { background: var(--color-surface); }
+  .print-sheet { display: block; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .print-page { break-after: page; }
+  .print-page:last-child { break-after: auto; }
+}

@@ -1,7 +1,8 @@
 import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { Task } from "./ai/schemas";
-import { buildSheet, sheetDocx, sheetHtml, zip } from "./sheet-export";
+import { buildSheet, lessonPlanSheet, sheetDocx, sheetHtml, zip } from "./sheet-export";
+import { mockLessonPlan } from "./ai/mock";
 
 const set = { title: "«Қыс» БЖБ", kind: "bzhb" as const, grade: 5, level: "B", objective: "Теңеуді табу", material_text: "Ақ киімді, денелі.\n\nЕкінші абзац", work_title: null, inclusive: false };
 const tasks: Task[] = [
@@ -44,5 +45,21 @@ describe("sheets", () => {
   });
   it("zip of nothing is a valid empty archive", () => {
     expect(zip([]).length).toBe(22);
+  });
+});
+
+describe("lesson plan and many sets", () => {
+  const plan = mockLessonPlan({ title: "Абай, «Қыс»", objective: "Кейіптеуді табу", tasks: 3 });
+  it("a ҚМЖ has the school header rows and the stages table", () => {
+    const html = sheetHtml("ҚМЖ", lessonPlanSheet(plan, 7));
+    expect(html).toContain("Қысқа мерзімді жоспар");
+    expect(html).toContain("Педагогтің аты-жөні");
+    expect(html).toContain("Сабақтың барысы (45 минут)");
+    expect(html).toContain("1, 2, 3-тапсырмаларды");
+  });
+  it("a page break becomes a Word page break", () => {
+    const doc = sheetDocx([{ t: "title", text: "А" }, { t: "break" }, { t: "title", text: "Б" }]);
+    expect(doc.length).toBeGreaterThan(100);
+    expect(sheetHtml("x", [{ t: "break" }])).toContain('class="brk"');
   });
 });

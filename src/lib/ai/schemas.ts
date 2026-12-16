@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GROUP_ICONS } from "../groups";
 
 export const TASK_TYPES = ["single_choice", "multiple_choice", "matching", "ordering", "fill_blank", "open"] as const;
 
@@ -90,3 +91,45 @@ export const GradeSchema = z.object({
   summary: z.string().min(5).max(800),
 });
 export type Grade = z.infer<typeof GradeSchema>;
+
+/** A group lesson from the teacher's topic: for each group a name, an emblem from our icon list, a motto and its own task. */
+export const GroupPlanSchema = z.object({
+  groups: z
+    .array(
+      z.object({
+        name: z.string().min(2).max(40),
+        icon: z.enum(GROUP_ICONS),
+        motto: z.string().min(3).max(140),
+        task: z.string().min(10).max(400),
+      }),
+    )
+    .min(2)
+    .max(8),
+});
+export type GroupPlan = z.infer<typeof GroupPlanSchema>;
+
+/** A short-term lesson plan (ҚМЖ) built around an approved set: goals, criteria and the lesson stage by stage. */
+export const LessonPlanSchema = z.object({
+  topic: z.string().min(3).max(200),
+  objectives: z.array(z.string().min(5).max(300)).min(1).max(4),
+  goals: z.object({ all: z.string().min(5).max(300), most: z.string().min(5).max(300), some: z.string().min(5).max(300) }),
+  criteria: z.array(z.string().min(5).max(300)).min(1).max(5),
+  language: z.string().min(5).max(400),
+  values: z.string().min(5).max(300),
+  stages: z
+    .array(
+      z.object({
+        stage: z.string().min(3).max(80),
+        minutes: z.number().int().min(1).max(45),
+        teacher: z.string().min(10).max(900),
+        students: z.string().min(5).max(600),
+        assessment: z.string().min(3).max(300),
+        resources: z.string().min(2).max(200),
+      }),
+    )
+    .min(3)
+    .max(7),
+  differentiation: z.string().min(10).max(600),
+  reflection: z.string().min(10).max(500),
+});
+export type LessonPlan = z.infer<typeof LessonPlanSchema>;
