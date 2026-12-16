@@ -81,6 +81,16 @@ export default async function Achievements() {
         </span>
         <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
       </Link>
+      <Link href="/oqushy/sertifikat" data-nav="forward" className="card flex items-center gap-4 border-2 border-gold">
+        <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary text-on-color tile" aria-hidden="true">
+          <Award className="size-7" />
+        </span>
+        <span className="flex-1">
+          <span className="block text-lg font-bold">Менің сертификатым</span>
+          <span className="block text-sm text-muted">Атың жазылған ою жиекті сертификат: басып шығар не PDF етіп сақта</span>
+        </span>
+        <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+      </Link>
       <section className="card" aria-labelledby="map">
         <h2 id="map" className="text-xl font-bold">Сауат картасы</h2>
         <p className="mb-5 mt-1 text-sm text-muted">Алты дағдың — алты жапырақ. Дағды өскен сайын жапырақ үлкейіп, түсі қаныға түседі.</p>

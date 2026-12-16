@@ -81,7 +81,7 @@ export function Shell({
       <main id="main" className="min-w-0 flex-1 pb-24 lg:pb-0">
         <PageTransition>{children}</PageTransition>
       </main>
-      {floating}
+      <div className="print:hidden">{floating}</div>
       <Tour storageKey={tour.key} steps={tour.steps} />
       <nav aria-label="Негізгі мәзір" className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>

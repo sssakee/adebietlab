@@ -6,6 +6,7 @@ import { DAILY } from "@/lib/quiz";
 import { activeDays, dayBefore, quizWorks, streak, today, weeklyRating } from "@/lib/queries";
 import { PageHead } from "@/components/PageHead";
 import { WeekStrip } from "@/components/WeekStrip";
+import { SecondChance } from "@/components/SecondChance";
 
 export const metadata = { title: "Бәйге" };
 
@@ -62,6 +63,8 @@ export default async function Baige() {
           </p>
         </section>
       </div>
+
+      <SecondChance />
 
       <div className="grid gap-6 md:grid-cols-2">
         <Link href="/oqushy/zhumbaq" data-nav="forward" className="card flex items-center gap-4 bg-violet-soft">
