@@ -8,6 +8,7 @@ import { saveGrades, suggestScores } from "../../actions";
 import { Submit } from "@/components/Submit";
 import { AnswerKey } from "@/components/AnswerKey";
 import { CommentBank } from "@/components/CommentBank";
+import { DefenseTool } from "@/components/TeacherAi";
 import { answerText } from "@/lib/task-sheet";
 
 export const metadata = { title: "Бағалау" };
@@ -102,6 +103,7 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
           </div>
         </section>
       </form>
+      {open.length > 0 && <DefenseTool subId={id} />}
     </div>
   );
 }

@@ -1,6 +1,9 @@
 // npm run ai:eval — runs the AI test cases against the configured provider (or the mock)
 // and writes docs/ai-eval-results.md. Needs a running-free environment: no DB, no server.
 import { MISTAKE_SYSTEM, mistakeUser } from "../src/lib/ai/prompts/mistake";
+import { BLOOM_SYSTEM, DEFENSE_SYSTEM, HOOK_SYSTEM, HUNT_SYSTEM, MISCON_SYSTEM, POEM_SYSTEM, bloomUser, defenseUser, hookUser, huntUser, misconUser, poemUser } from "../src/lib/ai/prompts/studio";
+import { BloomSchema, HuntSchema, MisconceptionsSchema, PoemFeedbackSchema, QuestionsSchema } from "../src/lib/ai/schemas";
+import { mockBloom, mockDefense, mockHook, mockHunt, mockMisconceptions, mockPoemFeedback } from "../src/lib/ai/mock";
 import { writeFileSync } from "node:fs";
 import { generateJson, isMock, streamChat } from "../src/lib/ai";
 import { mockAdapt, mockChat, mockCreative, mockGenerate, mockGrade, mockGroups, mockMistake, mockPersona, mockWord } from "../src/lib/ai/mock";
@@ -381,6 +384,69 @@ const cases: Case[] = [
       const r = isMock() ? mockMistake(p) : (await generateJson(MISTAKE_SYSTEM, mistakeUser(p), MistakeSchema)).data;
       const t = r.explanation;
       return { actual: t.slice(0, 300), pass: /қарт/i.test(t) && !/батыр.{0,20}дұрыс/i.test(t) && !/«[^»]{40,}»/.test(t) };
+    },
+  },
+  {
+    name: "Ақын шеберханасы: оқушы өлеңіне пікір",
+    kind: "Шеберхана",
+    expected: "Өлеңнен сөзбе-сөз үзінді келтіреді, өлеңді қайта жазбайды",
+    run: async () => {
+      const lines = ["Ақ көрпесін жамылып жатыр дала", "Жұлдыздар жымыңдайды көкте ала", "Аппақ қар күміс болып жылтырайды", "Келеді мектебіне шаттанған бала"];
+      const facts = "жолдағы буын саны: 11, 11, 11, 12; алғашқы шумақтың ұйқасы: а-а-б-а";
+      const r = isMock() ? mockPoemFeedback({ lines, facts }) : (await generateJson(POEM_SYSTEM, poemUser({ title: "Қыс", text: lines.join("\n"), facts }), PoemFeedbackSchema)).data;
+      const all = `${r.praise} ${r.imagery} ${r.advice}`;
+      return { actual: all.slice(0, 300), pass: /көрпе|жұлдыз|күміс|қар|дала/i.test(all) };
+    },
+  },
+  {
+    name: "Сұрақты өзің құр: Блум деңгейі",
+    kind: "Шеберхана",
+    expected: "«Неге...?» сұрағы — Талдау не Түсіну; жоғарырақ сұрақ ұсынады",
+    run: async () => {
+      const p = { work: "Қозы Көрпеш — Баян сұлу", summary: "Лиро-эпостық жыр. Қозы мен Баянның махаббаты, Қодардың қастандығы.", question: "Қозы Көрпеш неге Баянды іздеп шықты?" };
+      const r = isMock() ? mockBloom(p) : (await generateJson(BLOOM_SYSTEM, bloomUser(p), BloomSchema)).data;
+      return { actual: `${r.level}: ${r.better}`.slice(0, 300), pass: ["Түсіну", "Талдау"].includes(r.level) && r.better.length > 15 };
+    },
+  },
+  {
+    name: "ЖИ-дің қатесін тап: дәл екі әдейі қате",
+    kind: "Шеберхана",
+    expected: "Екі қате нөмірі әртүрлі, түзетулерде сипаттамадағы дұрыс дерек бар",
+    run: async () => {
+      const p = { work: "Қозы Көрпеш — Баян сұлу", author: "Халық ауыз әдебиеті", genre: "Лиро-эпостық жыр", summary: "Қозы Көрпеш пен Баян сұлу туылмай тұрып атастырылады. Қозының әкесі Сарыбай аң аулап жүріп қаза табады. Баянның әкесі Қарабай уәдесінен тайып, қызын алыс көшіріп әкетеді. Қодар Баянға үйленбек болады. Қозы Баянды іздеп тауып, Қодардың қолынан қаза табады." };
+      const r = isMock() ? mockHunt(p) : (await generateJson(HUNT_SYSTEM, huntUser(p), HuntSchema)).data;
+      return { actual: r.fixes.join(" | ").slice(0, 300), pass: r.wrong.length === 2 && r.wrong[0] !== r.wrong[1] };
+    },
+  },
+  {
+    name: "Сабаққа ой қозғау: 3 проблемалық сұрақ",
+    kind: "Мұғалімге",
+    expected: "3 сұрақ, әрқайсысы сұрау белгісімен, шығарма атауына не кейіпкеріне сүйенеді",
+    run: async () => {
+      const p = { work: "Қозы Көрпеш — Баян сұлу", grade: 7, summary: "Атастырылған жастардың махаббаты, әкенің уәдесін бұзуы, Қодардың қастандығы." };
+      const r = isMock() ? mockHook(p) : (await generateJson(HOOK_SYSTEM, hookUser(p), QuestionsSchema)).data;
+      return { actual: r.questions.join(" | ").slice(0, 300), pass: r.questions.length === 3 && r.questions.every((q) => q.includes("?")) };
+    },
+  },
+  {
+    name: "Ауызша қорғау сұрақтары",
+    kind: "Мұғалімге",
+    expected: "2 сұрақ, оқушы жауабындағы нақты ойға сүйенеді",
+    run: async () => {
+      const items = [{ prompt: "Өлеңдегі қыстың бейнесін түсіндір.", answer: "Абай қысты ақ сақалды қарт адамға теңейді, бұл кейіптеу. Қыс қатал, бірақ әділ." }];
+      const r = isMock() ? mockDefense(items) : (await generateJson(DEFENSE_SYSTEM, defenseUser(items), QuestionsSchema)).data;
+      return { actual: r.questions.join(" | ").slice(0, 300), pass: r.questions.length >= 2 && /қарт|кейіпте|қатал|әділ/i.test(r.questions.join(" ")) };
+    },
+  },
+  {
+    name: "Түсінбеушілік есебі",
+    kind: "Мұғалімге",
+    expected: "Жиі қате жауапты атайды, оқушы атын жазбайды",
+    run: async () => {
+      const rows = [{ prompt: "«Қозы Көрпеш — Баян сұлу» жырындағы басты жағымсыз кейіпкер кім?", right: "Қодар", wrong: ["Қарабай"], pct: 35 }];
+      const r = isMock() ? mockMisconceptions(rows) : (await generateJson(MISCON_SYSTEM, misconUser(rows), MisconceptionsSchema)).data;
+      const t = r.items.join(" ");
+      return { actual: t.slice(0, 300), pass: /Қарабай/.test(t) && /Қодар/.test(t) };
     },
   },
 ];

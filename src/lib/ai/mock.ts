@@ -1,6 +1,6 @@
 // Deterministic stand-ins for the AI when AI_MOCK=true (no API key needed).
 // They derive tasks from the material with simple rules, so the demo still reflects the input.
-import type { Mistake, CreativeFeedback, Feedback, Generation, Grade, GroupPlan, LessonPlan, Task, WordExplanation } from "./schemas";
+import type { Bloom, Hunt, Misconceptions, PoemFeedback, Questions, Mistake, CreativeFeedback, Feedback, Generation, Grade, GroupPlan, LessonPlan, Task, WordExplanation } from "./schemas";
 import { THEMES } from "../groups";
 import type { AiMode } from "./prompts/chat";
 
@@ -219,5 +219,55 @@ export function mockLessonPlan(p: { title: string; objective: string; tasks: num
 export function mockMistake(p: { right: string; source: string }): Mistake {
   return {
     explanation: `Дұрыс жауап — «${p.right}». Сұрақтың сөзін қайта оқып, әр нұсқаны мәтінмен салыстыр.${p.source ? ` Келесі жолы ${p.source} бөлігіне тағы бір қарап шық.` : ""}`,
+  };
+}
+
+// ---------- studio and lesson helpers ----------
+
+export function mockPoemFeedback(p: { lines: string[]; facts: string }): PoemFeedback {
+  const best = [...p.lines].sort((a, b) => b.length - a.length)[0] ?? "";
+  return {
+    praise: `Демо режим: «${best.slice(0, 60)}» жолы өлеңнің ең толық жолы, ойың анық жеткен.`,
+    imagery: "Демо режим: теңеу мен эпитетті «...дай/дей», «...тай/тей» жұрнақтары бар сөздерден ізде. Бір жолға табиғаттан бейне қосып көр.",
+    advice: `Сайттың есебі: ${p.facts}. Буын саны өзгеше жолды қайта құрып көр.`,
+  };
+}
+
+export function mockBloom(p: { question: string }): Bloom {
+  const q = p.question.toLowerCase();
+  const level = /неге|себеб|салыстыр/.test(q) ? "Талдау" : /дұрыс па|келісесің|баға|пікір/.test(q) ? "Бағалау" : /ойлап тап|жаз|құрастыр/.test(q) ? "Жасау" : /кім|қашан|қай|не\b/.test(q) ? "Есте сақтау" : "Түсіну";
+  return { level, why: "Демо режим: сұрақтың етістігі мен сұраулық сөзіне қарап анықталды.", better: "Кейіпкер басқа шешім қабылдаса, оқиға қалай өзгерер еді? Мәтінмен дәлелде." };
+}
+
+export function mockHunt(p: { work: string; author: string; genre: string; summary: string }): Hunt {
+  const parts = p.summary.split(/(?<=[.!?])\s+/).filter((x) => x.length > 10).slice(0, 4);
+  const filler = [`«${p.work}» — оқырманды ойландыратын шығарма.`, "Шығарманың басты ойы бүгін де өзекті.", "Оны оқығанда әр сөздің мәніне назар аудару керек.", "Шығарма сабақта талқылауға лайық."];
+  while (parts.length < 4) parts.push(filler[parts.length]);
+  const sentences = [`«${p.work}» шығармасының авторы — ${p.author}.`, ...parts.slice(0, 2), `Бұл шығарманың жанры — ертегі емес, ${p.genre === "Роман" ? "өлең" : "роман"}.`, ...parts.slice(2, 4)];
+  return {
+    sentences: [sentences[0].replace(p.author, p.author === "Абай Құнанбайұлы" ? "Мұхтар Әуезов" : "Абай Құнанбайұлы"), ...sentences.slice(1)],
+    wrong: [0, 3],
+    fixes: [`Авторы — ${p.author}.`, `Жанры — ${p.genre}.`],
+  };
+}
+
+export function mockHook(p: { work: string }): Questions {
+  return {
+    questions: [
+      `«${p.work}» шығармасындағы жағдай бүгін сенің сыныбыңда болса, сен не істер едің?`,
+      "Досыңның сөзі мен ісі сәйкес келмесе, сен не істейсің? Шығармадағы жағдаймен салыстыр.",
+      "Бұл шығарманың басты ойы бүгінгі әлеуметтік желіде қалай естілер еді?",
+    ],
+  };
+}
+
+export function mockDefense(items: { answer: string }[]): Questions {
+  const a = items[0]?.answer.split(/\s+/).slice(0, 6).join(" ") ?? "";
+  return { questions: [`Сен «${a}...» деп жаздың. Неге олай ойлайсың, мәтіннен мысал келтір.`, "Басқа кейіпкердің көзімен қарасаң, жауабың өзгерер ме еді?"] };
+}
+
+export function mockMisconceptions(rows: { prompt: string; right: string; wrong: string[] }[]): Misconceptions {
+  return {
+    items: rows.slice(0, 3).map((r) => `«${r.prompt.slice(0, 60)}» сұрағында көпшілігі «${r.wrong[0] ?? "басқа жауапты"}» деп ойлайды, дұрысы — «${r.right}». Сабақта осы екеуін мәтінмен салыстырып көрсетіңіз.`),
   };
 }

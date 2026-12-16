@@ -137,3 +137,27 @@ export type LessonPlan = z.infer<typeof LessonPlanSchema>;
 /** «Неге қате?»: why the key is right, for a student who missed a closed task. */
 export const MistakeSchema = z.object({ explanation: z.string().min(10).max(600) });
 export type Mistake = z.infer<typeof MistakeSchema>;
+
+// ---------- studio and lesson helpers ----------
+const line = (max: number) => z.string().min(5).max(max);
+
+export const PoemFeedbackSchema = z.object({ praise: line(500), imagery: line(700), advice: line(400) });
+export type PoemFeedback = z.infer<typeof PoemFeedbackSchema>;
+
+export const BloomSchema = z.object({
+  level: z.enum(["Есте сақтау", "Түсіну", "Қолдану", "Талдау", "Бағалау", "Жасау"]),
+  why: line(400),
+  better: line(300),
+});
+export type Bloom = z.infer<typeof BloomSchema>;
+
+export const HuntSchema = z
+  .object({ sentences: z.array(line(300)).min(5).max(8), wrong: z.array(z.number().int().min(0)).length(2), fixes: z.array(line(400)).length(2) })
+  .refine((h) => h.wrong[0] !== h.wrong[1] && h.wrong.every((i) => i < h.sentences.length), "wrong indexes out of range");
+export type Hunt = z.infer<typeof HuntSchema>;
+
+export const QuestionsSchema = z.object({ questions: z.array(line(300)).min(2).max(4) });
+export type Questions = z.infer<typeof QuestionsSchema>;
+
+export const MisconceptionsSchema = z.object({ items: z.array(line(500)).min(1).max(4) });
+export type Misconceptions = z.infer<typeof MisconceptionsSchema>;

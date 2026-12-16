@@ -6,6 +6,8 @@ import { ClassPicker } from "../ClassPicker";
 import { PageHead } from "@/components/PageHead";
 import { Bars, type Bar } from "@/components/Bars";
 import { groupSkills, scored as scoredRows } from "@/lib/skills";
+import { riddleWorks } from "@/lib/queries";
+import { HookTool, MisconTool } from "@/components/TeacherAi";
 
 export const metadata = { title: "Сынып аналитикасы" };
 
@@ -25,7 +27,7 @@ export default async function Analytics({ searchParams }: PageProps<"/mugalim/an
 
   const scored = scoredRows(sql`select student_id from class_members where class_id = ${cls.id}`, cls.id);
 
-  const [students, byWork, bySkill, hardest] = await Promise.all([
+  const [students, byWork, bySkill, hardest, works] = await Promise.all([
     sql<Student[]>`
       with st as (select p.id, p.full_name, m.inclusive from class_members m join profiles p on p.id = m.student_id where m.class_id = ${cls.id}),
       a as (select * from assignments where class_id = ${cls.id}),
@@ -58,6 +60,7 @@ export default async function Analytics({ searchParams }: PageProps<"/mugalim/an
       select left(t.prompt, 140) as prompt, round(100.0 * sum(got) / nullif(sum(max), 0))::int as pct, count(*)::int as n
       from (${scored}) x join tasks t on t.id::text = x.task
       group by t.id, t.prompt having sum(got) < sum(max) order by pct, n desc limit 5`,
+    riddleWorks(),
   ]);
 
   const skillBars: Bar[] = groupSkills(bySkill);
@@ -84,6 +87,10 @@ export default async function Analytics({ searchParams }: PageProps<"/mugalim/an
           <Link href={`/mugalim/esep?c=${cls.id}`} data-nav="forward" className="btn-gold h-12 px-6">Тоқсандық есеп</Link>
         </div>
       </PageHead>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <MisconTool classId={cls.id} />
+        <HookTool works={works.filter((w) => w.grades.includes(cls.grade)).concat(works.filter((w) => !w.grades.includes(cls.grade)))} grade={cls.grade} />
+      </div>
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Tile label="Оқушылар" value={`${students.length}`} />

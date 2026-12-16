@@ -7,9 +7,13 @@ import { sql } from "@/lib/db";
 import { randomInt } from "node:crypto";
 import { hashSecret, joinCode } from "@/lib/password";
 import { namedWork } from "@/lib/work-match";
-import { AiError, generateJson, isMock } from "@/lib/ai";
+import { AiError, generateJson, isMock, type Usage } from "@/lib/ai";
+import { checkMessage } from "@/lib/safety";
+import { formatAnswer, type DbTask } from "@/components/TaskFields";
+import { DEFENSE_SYSTEM, HOOK_SYSTEM, MISCON_SYSTEM, defenseUser, hookUser, misconUser } from "@/lib/ai/prompts/studio";
+import { MisconceptionsSchema, QuestionsSchema, type Misconceptions, type Questions } from "@/lib/ai/schemas";
 import { logAiRequest as logUsage } from "@/lib/ai-quota";
-import { mockAdapt, mockGenerate, mockGroups, mockLessonPlan } from "@/lib/ai/mock";
+import { mockAdapt, mockDefense, mockGenerate, mockGroups, mockHook, mockLessonPlan, mockMisconceptions } from "@/lib/ai/mock";
 import { aiGrade } from "@/lib/ai-grade";
 import { FINAL_KINDS, GenerationSchema, GroupPlanSchema, LessonPlanSchema, SET_KINDS, TASK_TYPE_LABEL, type GroupPlan, type LessonPlan, TaskSchema, type FinalKind, type SetKind, type Task } from "@/lib/ai/schemas";
 import { GENERATE_TASKS_SYSTEM, generateTasksUser } from "@/lib/ai/prompts/generate-tasks";
@@ -456,4 +460,74 @@ export async function setGoal(classId: string, f: FormData) {
   await sql`update classes set goal = ${goal} where id = ${classId}`;
   revalidatePath("/mugalim/synyptar");
   revalidatePath("/oqushy", "layout");
+}
+
+// ---------- AI lesson helpers: ой қозғау, қорғау сұрақтары, түсінбеушілік есебі ----------
+
+type Ai<T> = { data: T } | { error: string };
+
+async function teacherAi<T>(teacherId: string, run: () => Promise<{ data: T; usage?: Usage }>): Promise<Ai<T>> {
+  try {
+    const r = await run();
+    await logUsage(teacherId, r.usage);
+    return { data: r.data };
+  } catch (e) {
+    console.error(e);
+    return { error: e instanceof AiError ? e.userMessage : "ЖИ жауап бере алмады. Сәлден кейін қайталаңыз." };
+  }
+}
+
+/** Three problem questions that tie the work to the students' own lives, for the start of a lesson. */
+export async function lessonHook(slug: string, grade: number): Promise<Ai<Questions>> {
+  const u = await requireRole("teacher");
+  const [w] = await sql<{ title: string; summary: string }[]>`select title, summary from works where slug = ${String(slug)}`;
+  if (!w) return { error: "Шығарманы таңдаңыз." };
+  const p = { work: w.title, grade: Number(grade) || 7, summary: w.summary };
+  return teacherAi(u.id, async () => (isMock() ? { data: mockHook(p) } : generateJson(HOOK_SYSTEM, hookUser(p), QuestionsSchema)));
+}
+
+/** Two oral-defence questions built on this student's own open answers. Answers with personal data stay out. */
+export async function defenseQuestions(subId: string): Promise<Ai<Questions>> {
+  const u = await requireRole("teacher");
+  await ownSubmission(u.id, subId);
+  const rows = await sql<{ prompt: string; answer: string | null }[]>`
+    select t.prompt, s.answers->>t.id::text as answer from submissions s join assignments a on a.id = s.assignment_id
+    join tasks t on t.set_id = a.set_id where s.id = ${subId} and t.type = 'open' order by t.position`;
+  const items = rows.filter((r) => r.answer && r.answer.trim().length > 15 && checkMessage(r.answer).ok).map((r) => ({ prompt: r.prompt, answer: r.answer!.slice(0, 1200) }));
+  if (!items.length) return { error: "Бұл жұмыста ашық жауап жоқ не ол тым қысқа." };
+  return teacherAi(u.id, async () => (isMock() ? { data: mockDefense(items) } : generateJson(DEFENSE_SYSTEM, defenseUser(items), QuestionsSchema)));
+}
+
+/** The class's three most common misunderstandings, from the closed tasks it missed most. Names never go to the AI. */
+export async function misconceptionReport(classId: string): Promise<Ai<Misconceptions>> {
+  const u = await requireRole("teacher");
+  await ownClass(u.id, classId);
+  const rows = await sql<(DbTask & { answer: unknown; got: number })[]>`
+    select t.id, t.type, t.prompt, t.options, t.answer_key, t.criteria, t.points, t.source_ref,
+      s.answers->t.id::text as answer, coalesce((s.auto_scores->>t.id::text)::int, 0) as got
+    from submissions s join assignments a on a.id = s.assignment_id join tasks t on t.set_id = a.set_id
+    where a.class_id = ${classId} and t.type <> 'open'`;
+  const byTask = new Map<string, { t: DbTask; n: number; ok: number; wrong: Map<string, number> }>();
+  for (const r of rows) {
+    const e = byTask.get(r.id) ?? { t: r, n: 0, ok: 0, wrong: new Map() };
+    e.n++;
+    if (r.got >= r.points) e.ok++;
+    else {
+      const a = formatAnswer(r, r.answer);
+      e.wrong.set(a, (e.wrong.get(a) ?? 0) + 1);
+    }
+    byTask.set(r.id, e);
+  }
+  const worst = [...byTask.values()]
+    .filter((e) => e.wrong.size)
+    .sort((a, b) => a.ok / a.n - b.ok / b.n)
+    .slice(0, 5)
+    .map((e) => ({
+      prompt: e.t.prompt.slice(0, 200),
+      right: formatAnswer(e.t, e.t.answer_key),
+      wrong: [...e.wrong].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([a]) => a),
+      pct: Math.round((100 * e.ok) / e.n),
+    }));
+  if (!worst.length) return { error: "Жабық сұрақтарда қате әлі жоқ: есепке дерек жетпейді." };
+  return teacherAi(u.id, async () => (isMock() ? { data: mockMisconceptions(worst) } : generateJson(MISCON_SYSTEM, misconUser(worst), MisconceptionsSchema)));
 }
