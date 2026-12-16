@@ -1,7 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, LoaderCircle, RotateCw, X } from "lucide-react";
+import { Check, LoaderCircle, RotateCw, ShieldCheck, X } from "lucide-react";
 import { submitQuiz, type QuizResult } from "@/app/oqushy/baige/actions";
 import { playSfx, sfx } from "./Sfx";
 
@@ -11,6 +11,8 @@ type Q = { q: string; options: string[] };
 export function QuizRunner({ quiz, seed, questions }: { quiz: string; seed: string; questions: Q[] }) {
   const [i, setI] = useState(0);
   const [picks, setPicks] = useState<number[]>([]);
+  // «Сенімдімін» marks: no points ride on them, they show at the end how well the student knows what they know.
+  const [sure, setSure] = useState<boolean[]>([]);
   const [result, setResult] = useState<QuizResult | null>(null);
   const [pending, start] = useTransition();
   const q = questions[i];
@@ -35,6 +37,21 @@ export function QuizRunner({ quiz, seed, questions }: { quiz: string; seed: stri
             <p className="text-muted">{result.gained ? `+${result.gained} ашылым жұлдызы` : "Жаңа жұлдыз жоқ: бұл нәтиже бұрынғыдан асқан жоқ."}</p>
           </div>
         </div>
+        {sure.some(Boolean) && (() => {
+          const marked = questions.map((_, k) => k).filter((k) => sure[k]);
+          const right = marked.filter((k) => picks[k] === result.answers[k]).length;
+          const lucky = questions.filter((_, k) => !sure[k] && picks[k] === result.answers[k]).length;
+          return (
+            <p className="card flex items-start gap-3 bg-violet-faint">
+              <ShieldCheck className="size-6 shrink-0 text-violet" aria-hidden="true" />
+              <span>
+                <b>Сенім өлшеуіші.</b> Сенімді болған жауап: {marked.length}, оның дұрысы: {right}.{" "}
+                {right === marked.length ? "Өз біліміңді дәл бағалайсың." : "Кей жерде асығыс сендің: сол сұрақтардың жауабын қайта оқы."}
+                {lucky > 0 && ` Күмәнмен берген жауаптың ${lucky === 1 ? "бірі" : "кейбірі"} дұрыс шықты: білетініңе сен.`}
+              </span>
+            </p>
+          );
+        })()}
         <ol className="flex flex-col gap-3">
           {questions.map((x, k) => {
             const ok = picks[k] === result.answers[k];
@@ -43,6 +60,7 @@ export function QuizRunner({ quiz, seed, questions }: { quiz: string; seed: stri
                 <p className="flex items-start gap-2 font-bold">
                   {ok ? <Check className="mt-0.5 size-5 shrink-0 text-green-ink" aria-label="Дұрыс" /> : <X className="mt-0.5 size-5 shrink-0 text-red-ink" aria-label="Қате" />}
                   {x.q}
+                  {sure[k] && <ShieldCheck className="ml-auto size-5 shrink-0 text-violet" aria-label="Сенімді болдың" />}
                 </p>
                 <p className="mt-1 pl-7 text-sm">
                   {ok ? `Жауабың: ${x.options[picks[k]]}` : `Сенің жауабың: ${x.options[picks[k]]}. Дұрысы: ${x.options[result.answers[k]]}`}
@@ -53,7 +71,7 @@ export function QuizRunner({ quiz, seed, questions }: { quiz: string; seed: stri
         </ol>
         <div className="flex flex-wrap gap-3">
           <Link href="/oqushy/baige" className="btn-primary h-14 px-8">Бәйгеге оралу</Link>
-          <button type="button" className="btn-ghost h-14 px-6" onClick={() => (setResult(null), setPicks([]), setI(0))}>
+          <button type="button" className="btn-ghost h-14 px-6" onClick={() => (setResult(null), setPicks([]), setSure([]), setI(0))}>
             <RotateCw className="size-5" aria-hidden="true" /> Қайта өту
           </button>
         </div>
@@ -88,7 +106,15 @@ export function QuizRunner({ quiz, seed, questions }: { quiz: string; seed: stri
         </div>
       </fieldset>
       {"error" in (result ?? {}) && <p role="alert" className="rounded-2xl bg-red-soft p-3 font-bold text-red-ink">{(result as { error: string }).error}</p>}
-      <div className="flex justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <button
+          type="button"
+          aria-pressed={!!sure[i]}
+          className={`chip mr-auto gap-1.5 ${sure[i] ? "border-violet! bg-violet! shadow-none!" : ""}`}
+          onClick={() => (setSure((s) => Object.assign([...s], { [i]: !s[i] })), sfx.tap())}
+        >
+          <ShieldCheck className="size-4" aria-hidden="true" /> Сенімдімін
+        </button>
         {i > 0 && (
           <button type="button" className="btn-ghost h-14 px-6" onClick={() => setI(i - 1)}>Артқа</button>
         )}

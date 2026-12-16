@@ -205,6 +205,15 @@ create table reading_plans (
   created_at timestamptz not null default now()
 );
 
+-- «Неге қате?»: one AI explanation per task and wrong answer, shared by every student who gave it.
+create table mistake_notes (
+  task_id uuid not null references tasks on delete cascade,
+  answer text not null,
+  explanation text not null,
+  created_at timestamptz not null default now(),
+  primary key (task_id, answer)
+);
+
 do $$
 declare t text;
 begin

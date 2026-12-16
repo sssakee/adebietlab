@@ -1,6 +1,6 @@
 // Deterministic stand-ins for the AI when AI_MOCK=true (no API key needed).
 // They derive tasks from the material with simple rules, so the demo still reflects the input.
-import type { CreativeFeedback, Feedback, Generation, Grade, GroupPlan, LessonPlan, Task, WordExplanation } from "./schemas";
+import type { Mistake, CreativeFeedback, Feedback, Generation, Grade, GroupPlan, LessonPlan, Task, WordExplanation } from "./schemas";
 import { THEMES } from "../groups";
 import type { AiMode } from "./prompts/chat";
 
@@ -213,5 +213,11 @@ export function mockLessonPlan(p: { title: string; objective: string; tasks: num
     ],
     differentiation: "Қолдау қажет оқушыға тірек сөздер мен үлгі жауап беріледі; қабілетті оқушы қосымша салыстыру тапсырмасын орындайды.",
     reflection: "Сабақ мақсатына жеттік пе? Қай тапсырма қиын болды? Келесі сабақта нені өзгертемін?",
+  };
+}
+
+export function mockMistake(p: { right: string; source: string }): Mistake {
+  return {
+    explanation: `Дұрыс жауап — «${p.right}». Сұрақтың сөзін қайта оқып, әр нұсқаны мәтінмен салыстыр.${p.source ? ` Келесі жолы ${p.source} бөлігіне тағы бір қарап шық.` : ""}`,
   };
 }

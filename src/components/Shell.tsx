@@ -31,7 +31,7 @@ export function Shell({
 }) {
   return (
     <div className="mx-auto flex max-w-[1500px] flex-col gap-4 p-3 sm:gap-6 sm:p-6 lg:flex-row">
-      <a href="#main" className="sr-only focus:not-sr-only">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-2xl focus:bg-gold focus:px-5 focus:py-3 focus:font-bold focus:text-on-gold">
         Негізгі мазмұнға өту
       </a>
       {/* Phone: one compact bar on top, navigation in a thumb-reach bar at the bottom. */}

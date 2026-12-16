@@ -30,7 +30,11 @@ function hash(s: string) {
   return h;
 }
 
-export function WorkCover({ slug, genre, className = "" }: { slug: string; genre: string; className?: string }) {
+/**
+ * progress (0–1), when given, is how much of the work the student has explored: an untouched cover is
+ * almost grey and fills with colour as they work through it (a static blend, no filter).
+ */
+export function WorkCover({ slug, genre, className = "", progress }: { slug: string; genre: string; className?: string; progress?: number }) {
   const g = GENRE.find((x) => x.test.test(genre))!;
   const Icon = g.icon;
   const h = hash(slug);
@@ -63,6 +67,12 @@ export function WorkCover({ slug, genre, className = "" }: { slug: string; genre
           </g>
         )}
       </svg>
+      {progress !== undefined && progress < 1 && (
+        <span className="absolute inset-0 bg-muted mix-blend-saturation" style={{ opacity: 0.85 * (1 - progress) }} />
+      )}
+      {progress === 1 && (
+        <span className="absolute right-2 top-2 rounded-full bg-gold px-2 py-0.5 text-xs font-bold text-on-gold">Зерттелді</span>
+      )}
       <Icon className="absolute left-1/2 top-[44%] size-[34%] max-h-16 -translate-x-1/2 -translate-y-1/2 text-white" strokeWidth={1.6} />
     </div>
   );

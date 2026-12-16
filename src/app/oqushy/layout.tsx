@@ -6,6 +6,7 @@ import { studentAssignments } from "@/lib/queries";
 import { Shell } from "@/components/Shell";
 import { ChatWidget } from "@/components/ChatWidget";
 import type { TourStep } from "@/components/Tour";
+import { LevelUp } from "@/components/LevelUp";
 
 const NAV = [
   { href: "/oqushy", label: "Басты бет", short: "Басты", icon: <Home />, exact: true },
@@ -44,7 +45,12 @@ export default async function StudentLayout({ children }: LayoutProps<"/oqushy">
     </div>
   );
   return (
-    <Shell tour={{ key: "al_tour_student", steps: TOUR }} nav={NAV} aside={aside} floating={<ChatWidget />} user={{ name: u.full_name, note: `${u.class_name ?? ""} · ${levelFor(u.points).name} зерттеуші` }}>
+    <Shell tour={{ key: "al_tour_student", steps: TOUR }} nav={NAV} aside={aside} floating={
+        <>
+          <ChatWidget />
+          <LevelUp userId={u.id} index={levelFor(u.points).index} name={levelFor(u.points).name} />
+        </>
+      } user={{ name: u.full_name, note: `${u.class_name ?? ""} · ${levelFor(u.points).name} зерттеуші` }}>
       {/* room below content so the floating chat button never covers the last button */}
       <div className="lg:pb-24">{children}</div>
     </Shell>

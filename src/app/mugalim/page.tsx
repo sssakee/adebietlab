@@ -8,6 +8,7 @@ import { ClassPicker } from "./ClassPicker";
 import { Submit } from "@/components/Submit";
 import { PageHead } from "@/components/PageHead";
 import { CRITERIA, KIND } from "@/lib/creative";
+import { MorningBrief } from "@/components/MorningBrief";
 
 export const metadata = { title: "Шолу" };
 
@@ -87,6 +88,8 @@ export default async function TeacherHome({ searchParams }: PageProps<"/mugalim"
           <ClassPicker list={list} current={cls.id} />
         </div>
       </PageHead>
+
+      <MorningBrief classId={cls.id} students={cls.students} topStruggle={struggles[0] && { text: struggles[0].tool === "Кейіпкер картасы" ? edgeText(struggles[0].text) : struggles[0].text, tool: struggles[0].tool }} />
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Stat label="Жұмысқа қатысты" value={`${stats.active}`} sub={`/ ${cls.students}`} />

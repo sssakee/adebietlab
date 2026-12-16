@@ -11,6 +11,7 @@ import { submitAssignment } from "@/app/oqushy/actions";
 import { LabHeader } from "../../zertkhana/LabHeader";
 import { Submit } from "@/components/Submit";
 import { StepByStep } from "@/components/StepByStep";
+import { WhyWrong } from "@/components/WhyWrong";
 
 export const metadata = { title: "Тапсырма" };
 
@@ -84,6 +85,7 @@ export default async function AssignmentPage({ params }: PageProps<"/oqushy/taps
                   <p className={`num mt-1 text-sm font-bold ${got === undefined ? "text-muted" : got === t.points ? "text-green-ink" : "text-red-ink"}`}>
                     {got === undefined ? "Мұғалім тексеріп жатыр" : `${got} / ${t.points} балл`}
                   </p>
+                  {t.type !== "open" && got !== undefined && got < t.points && <WhyWrong assignmentId={id} taskId={t.id} />}
                   {t.type === "open" && sub.ai_suggestions[t.id]?.feedback && <p className="mt-1 text-sm">{sub.ai_graded ? "ЖИ" : "Пікір"}: {sub.ai_suggestions[t.id].feedback}</p>}
                 </li>
               );

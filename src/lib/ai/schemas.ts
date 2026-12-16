@@ -133,3 +133,7 @@ export const LessonPlanSchema = z.object({
   reflection: z.string().min(10).max(500),
 });
 export type LessonPlan = z.infer<typeof LessonPlanSchema>;
+
+/** «Неге қате?»: why the key is right, for a student who missed a closed task. */
+export const MistakeSchema = z.object({ explanation: z.string().min(10).max(600) });
+export type Mistake = z.infer<typeof MistakeSchema>;

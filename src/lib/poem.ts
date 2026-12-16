@@ -63,6 +63,12 @@ function rhymeKey(line: string): string {
   return (w[w.length - 1] ?? "").slice(-2);
 }
 
+/** Two lines rhyme when their last words end in the same two letters (and both have words). */
+export function rhymes(a: string, b: string): boolean {
+  const k = rhymeKey(a);
+  return k.length === 2 && k === rhymeKey(b);
+}
+
 /** Rhyme scheme of a stanza, e.g. "а-а-б-а". */
 export function rhymeScheme(lines: string[]): string {
   const seen = new Map<string, string>();

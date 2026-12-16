@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Check, Crown, Flame, Zap } from "lucide-react";
+import { ArrowRight, Check, Crown, Flame, KeyRound, Mic2, Zap } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { DAILY } from "@/lib/quiz";
@@ -21,6 +21,7 @@ export default async function Baige() {
   ]);
   const best = new Map(results.map((r) => [r.quiz, r]));
   const daily = best.get(`${DAILY}:${d}`);
+  const riddle = best.get(`zhumbaq:${d}`);
   const me = rating.find((r) => r.id === u.id);
   const top = rating.slice(0, 10);
   const mine = works.filter((w) => u.grade === null || w.grades.includes(u.grade));
@@ -60,6 +61,31 @@ export default async function Baige() {
             {days.days.has(d) ? "Бүгінгі күн есептелді. Ертең де кел!" : n ? "Бүгін әлі ештеңе жасамадың: тізбекті сақтау үшін викторинадан өт." : "Бүгін бастасаң, тізбек басталады."}
           </p>
         </section>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <Link href="/oqushy/zhumbaq" data-nav="forward" className="card flex items-center gap-4 bg-violet-soft">
+          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-violet text-on-color tile" aria-hidden="true">
+            <KeyRound className="size-7" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-bold">Құпия шығарма</span>
+            <span className="block text-sm text-muted">
+              {riddle ? (riddle.best ? `Бүгін шештің: +${riddle.best} жұлдыз` : "Бүгінгі жұмбақ жабылды. Ертең жаңасы!") : "5 кеңес бойынша бүгінгі шығарманы тап"}
+            </span>
+          </span>
+          <ArrowRight className="size-5 shrink-0 text-violet" aria-hidden="true" />
+        </Link>
+        <Link href="/oqushy/aitys" data-nav="forward" className="card flex items-center gap-4 bg-red-soft">
+          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-red text-on-color tile" aria-hidden="true">
+            <Mic2 className="size-7" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-bold">Айтыс</span>
+            <span className="block text-sm text-muted">Досыңмен бір экранда шумақ сайысы: өлшем мен ұйқасқа ұпай</span>
+          </span>
+          <ArrowRight className="size-5 shrink-0 text-red-ink" aria-hidden="true" />
+        </Link>
       </div>
 
       <section className="card" aria-labelledby="rating">
