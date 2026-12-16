@@ -1,6 +1,6 @@
 // Deterministic stand-ins for the AI when AI_MOCK=true (no API key needed).
 // They derive tasks from the material with simple rules, so the demo still reflects the input.
-import type { Bloom, Hunt, Misconceptions, PoemFeedback, Questions, Mistake, CreativeFeedback, Feedback, Generation, Grade, GroupPlan, LessonPlan, Task, WordExplanation } from "./schemas";
+import type { Adapt, Check, Bloom, Hunt, Misconceptions, PoemFeedback, Questions, Mistake, CreativeFeedback, Feedback, Generation, Grade, GroupPlan, LessonPlan, Task, WordExplanation } from "./schemas";
 import { THEMES } from "../groups";
 import type { AiMode } from "./prompts/chat";
 
@@ -269,5 +269,25 @@ export function mockDefense(items: { answer: string }[]): Questions {
 export function mockMisconceptions(rows: { prompt: string; right: string; wrong: string[] }[]): Misconceptions {
   return {
     items: rows.slice(0, 3).map((r) => `«${r.prompt.slice(0, 60)}» сұрағында көпшілігі «${r.wrong[0] ?? "басқа жауапты"}» деп ойлайды, дұрысы — «${r.right}». Сабақта осы екеуін мәтінмен салыстырып көрсетіңіз.`),
+  };
+}
+
+export function mockSummary(level: "simple" | "deep", p: { work: string; author: string; summary: string }): Adapt {
+  const first = p.summary.split(/(?<=[.!?])\s+/).slice(0, level === "simple" ? 2 : 4).join(" ");
+  return {
+    text: level === "simple"
+      ? `Демо режим. «${p.work}» — ${p.author} жазған шығарма. ${first}`
+      : `Демо режим. «${p.work}» шығармасында ${p.author} маңызды мәселені көтереді. ${first} Шығарманың басты ойын кейіпкерлердің таңдауынан іздеу керек.`,
+  };
+}
+
+export function mockCheck(p: { work: string; author: string; genre: string }): Check {
+  const others = ["Мұхтар Әуезов", "Ахмет Байтұрсынұлы", "Ыбырай Алтынсарин", "Мағжан Жұмабаев", "Абай Құнанбайұлы"].filter((a) => a !== p.author);
+  return {
+    questions: [
+      { q: `«${p.work}» шығармасының авторы кім?`, options: [p.author, ...others.slice(0, 3)], answer: 0 },
+      { q: `«${p.work}» қай жанрға жатады?`, options: ["Ертегі", p.genre, "Мысал", "Драма"].map((x, i) => (i !== 1 && x === p.genre ? "Әңгіме" : x)), answer: 1 },
+      { q: "Шығарманы түсіну үшін ең алдымен не істеу керек?", options: ["Тек атауын оқу", "Кейіпкерлердің әрекетін және оның себебін қадағалау", "Соңын ғана оқу", "Жылын жаттау"], answer: 1 },
+    ],
   };
 }

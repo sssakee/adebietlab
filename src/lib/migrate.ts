@@ -60,6 +60,14 @@ create table if not exists app.class_notes (
 );
 create index if not exists class_notes_class on app.class_notes (class_id, created_at desc);
 alter table app.class_notes enable row level security;
+create table if not exists app.work_ai (
+  work_id uuid not null references app.works on delete cascade,
+  kind text not null check (kind in ('simple', 'deep', 'check')),
+  data jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (work_id, kind)
+);
+alter table app.work_ai enable row level security;
 alter table app.assignments add column if not exists opens_at timestamptz;
 alter table app.classes add column if not exists goal int check (goal between 10 and 100000);
 alter table app.points_log enable row level security;

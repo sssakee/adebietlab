@@ -216,6 +216,15 @@ create table mistake_notes (
   primary key (task_id, answer)
 );
 
+-- AI results about a work that are the same for every student (adapted summary, comprehension check): made once, kept.
+create table work_ai (
+  work_id uuid not null references works on delete cascade,
+  kind text not null check (kind in ('simple', 'deep', 'check')),
+  data jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (work_id, kind)
+);
+
 -- Short teacher announcements, shown on the students' home page for a week.
 create table class_notes (
   id uuid primary key default gen_random_uuid(),

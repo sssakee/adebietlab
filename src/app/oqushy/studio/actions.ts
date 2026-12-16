@@ -2,9 +2,9 @@
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { AiError, generateJson, isMock, type Usage } from "@/lib/ai";
-import { BloomSchema, HuntSchema, PoemFeedbackSchema, type Bloom, type Hunt, type PoemFeedback } from "@/lib/ai/schemas";
-import { BLOOM_SYSTEM, HUNT_SYSTEM, POEM_SYSTEM, bloomUser, huntUser, poemUser } from "@/lib/ai/prompts/studio";
-import { mockBloom, mockHunt, mockPoemFeedback } from "@/lib/ai/mock";
+import { AdaptSchema, BloomSchema, CheckSchema, HuntSchema, PoemFeedbackSchema, type Adapt, type Bloom, type Check, type Hunt, type PoemFeedback } from "@/lib/ai/schemas";
+import { ADAPT_SYSTEM, BLOOM_SYSTEM, CHECK_SYSTEM, HUNT_SYSTEM, POEM_SYSTEM, bloomUser, huntUser, poemUser, workUser } from "@/lib/ai/prompts/studio";
+import { mockBloom, mockCheck, mockHunt, mockPoemFeedback, mockSummary } from "@/lib/ai/mock";
 import { aiUsedToday, logAiRequest, STUDENT_LIMIT } from "@/lib/ai-quota";
 import { checkMessage } from "@/lib/safety";
 import { countSyllables, meterName, rhymeScheme, RHYME_TYPES } from "@/lib/poem";
@@ -68,4 +68,29 @@ export async function errorHunt(slug: string): Promise<Out<Hunt>> {
   if (!w || w.summary.length < 80) return { error: "Бұл шығарманың сипаттамасы қысқа. Басқасын таңда." };
   const p = { work: w.title, author: w.author, genre: w.genre, summary: w.summary };
   return ask(u.id, async () => (isMock() ? { data: mockHunt(p) } : generateJson(HUNT_SYSTEM, huntUser(p), HuntSchema)));
+}
+
+export type WorkAi = { kind: "simple" | "deep"; text: string } | { kind: "check"; questions: Check["questions"] };
+
+/**
+ * The work's summary adapted to a younger or older reader, or a three-question comprehension check.
+ * Made once per work and kept: the whole school reads the same result, and only the first request counts.
+ */
+export async function workAi(slug: string, kind: "simple" | "deep" | "check"): Promise<Out<WorkAi>> {
+  const u = await requireRole("student");
+  if (!["simple", "deep", "check"].includes(kind)) return { error: "Белгісіз сұрау." };
+  const [w] = await sql<{ id: string; title: string; author: string; genre: string; summary: string }[]>`select id, title, author, genre, summary from works where slug = ${slug}`;
+  if (!w || w.summary.length < 80) return { error: "Бұл шығарманың сипаттамасы қысқа, ЖИ-ге сүйенетін дерек жетпейді." };
+  const [kept] = await sql<{ data: Record<string, unknown> }[]>`select data from work_ai where work_id = ${w.id} and kind = ${kind}`;
+  const shape = (data: Record<string, unknown>): WorkAi =>
+    kind === "check" ? { kind, questions: (data as Check).questions } : { kind, text: (data as Adapt).text };
+  if (kept) return { data: shape(kept.data) };
+  const p = { work: w.title, author: w.author, genre: w.genre, summary: w.summary };
+  const r =
+    kind === "check"
+      ? await ask(u.id, async () => (isMock() ? { data: mockCheck(p) } : generateJson(CHECK_SYSTEM, workUser(p), CheckSchema)))
+      : await ask(u.id, async () => (isMock() ? { data: mockSummary(kind, p) } : generateJson(ADAPT_SYSTEM(kind), workUser(p), AdaptSchema)));
+  if ("error" in r) return r;
+  await sql`insert into work_ai (work_id, kind, data) values (${w.id}, ${kind}, ${sql.json(r.data)}) on conflict do nothing`;
+  return { data: shape(r.data as Record<string, unknown>) };
 }

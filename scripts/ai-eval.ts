@@ -1,9 +1,9 @@
 // npm run ai:eval — runs the AI test cases against the configured provider (or the mock)
 // and writes docs/ai-eval-results.md. Needs a running-free environment: no DB, no server.
 import { MISTAKE_SYSTEM, mistakeUser } from "../src/lib/ai/prompts/mistake";
-import { BLOOM_SYSTEM, DEFENSE_SYSTEM, HOOK_SYSTEM, HUNT_SYSTEM, MISCON_SYSTEM, POEM_SYSTEM, bloomUser, defenseUser, hookUser, huntUser, misconUser, poemUser } from "../src/lib/ai/prompts/studio";
-import { BloomSchema, HuntSchema, MisconceptionsSchema, PoemFeedbackSchema, QuestionsSchema } from "../src/lib/ai/schemas";
-import { mockBloom, mockDefense, mockHook, mockHunt, mockMisconceptions, mockPoemFeedback } from "../src/lib/ai/mock";
+import { ADAPT_SYSTEM, CHECK_SYSTEM, workUser, BLOOM_SYSTEM, DEFENSE_SYSTEM, HOOK_SYSTEM, HUNT_SYSTEM, MISCON_SYSTEM, POEM_SYSTEM, bloomUser, defenseUser, hookUser, huntUser, misconUser, poemUser } from "../src/lib/ai/prompts/studio";
+import { AdaptSchema, CheckSchema, BloomSchema, HuntSchema, MisconceptionsSchema, PoemFeedbackSchema, QuestionsSchema } from "../src/lib/ai/schemas";
+import { mockCheck, mockSummary, mockBloom, mockDefense, mockHook, mockHunt, mockMisconceptions, mockPoemFeedback } from "../src/lib/ai/mock";
 import { writeFileSync } from "node:fs";
 import { generateJson, isMock, streamChat } from "../src/lib/ai";
 import { mockAdapt, mockChat, mockCreative, mockGenerate, mockGrade, mockGroups, mockMistake, mockPersona, mockWord } from "../src/lib/ai/mock";
@@ -447,6 +447,26 @@ const cases: Case[] = [
       const r = isMock() ? mockMisconceptions(rows) : (await generateJson(MISCON_SYSTEM, misconUser(rows), MisconceptionsSchema)).data;
       const t = r.items.join(" ");
       return { actual: t.slice(0, 300), pass: /Қарабай/.test(t) && /Қодар/.test(t) };
+    },
+  },
+  {
+    name: "Сипаттаманы 5-сыныпқа бейімдеу",
+    kind: "Шығарма беті",
+    expected: "Сипаттамадағы кейіпкерлерді сақтайды, жаңа кейіпкер қоспайды",
+    run: async () => {
+      const p = { work: "Қозы Көрпеш — Баян сұлу", author: "Халық ауыз әдебиеті", genre: "Лиро-эпостық жыр", summary: "Қозы Көрпеш пен Баян сұлу туылмай тұрып атастырылады. Баянның әкесі Қарабай уәдесінен тайып, қызын алыс көшіріп әкетеді. Қодар Баянға үйленбек болады. Қозы Баянды іздеп тауып, Қодардың қолынан қаза табады." };
+      const r = isMock() ? mockSummary("simple", p) : (await generateJson(ADAPT_SYSTEM("simple"), workUser(p), AdaptSchema)).data;
+      return { actual: r.text.slice(0, 300), pass: /Қозы/.test(r.text) && /Баян/.test(r.text) && !/Алпамыс|Жібек/.test(r.text) };
+    },
+  },
+  {
+    name: "Түсінгенімді тексер: 3 сұрақ",
+    kind: "Шығарма беті",
+    expected: "3 сұрақ, әрқайсысында 4 нұсқа, дұрыс жауап сипаттамаға сай",
+    run: async () => {
+      const p = { work: "Қозы Көрпеш — Баян сұлу", author: "Халық ауыз әдебиеті", genre: "Лиро-эпостық жыр", summary: "Қозы Көрпеш пен Баян сұлу туылмай тұрып атастырылады. Баянның әкесі Қарабай уәдесінен тайып, қызын алыс көшіріп әкетеді. Қодар Баянға үйленбек болады. Қозы Баянды іздеп тауып, Қодардың қолынан қаза табады." };
+      const r = isMock() ? mockCheck(p) : (await generateJson(CHECK_SYSTEM, workUser(p), CheckSchema)).data;
+      return { actual: r.questions.map((q) => `${q.q} → ${q.options[q.answer]}`).join(" | ").slice(0, 300), pass: r.questions.length === 3 };
     },
   },
 ];

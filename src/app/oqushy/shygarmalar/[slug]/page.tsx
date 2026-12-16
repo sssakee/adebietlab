@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WorkLevels } from "@/components/WorkLevels";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, Info, MessagesSquare, PenLine } from "lucide-react";
 import { requireRole } from "@/lib/auth";
@@ -62,6 +63,7 @@ export default async function WorkPage({ params }: PageProps<"/oqushy/shygarmala
                 <Glossed text={w.summary} />
               </p>
             )}
+            {w.summary.length >= 80 && <WorkLevels slug={w.slug} />}
             {glossed && (
               <p className="mt-3 text-sm text-muted">
                 Астын нүктемен сызған сөзді бас: түсіндірмесі шығады, оны <Link href="/oqushy/sozdik" className="font-bold text-primary underline">сөздігіңе</Link> қосуға болады.

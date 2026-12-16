@@ -161,3 +161,13 @@ export type Questions = z.infer<typeof QuestionsSchema>;
 
 export const MisconceptionsSchema = z.object({ items: z.array(line(500)).min(1).max(4) });
 export type Misconceptions = z.infer<typeof MisconceptionsSchema>;
+
+export const AdaptSchema = z.object({ text: z.string().min(40).max(1500) });
+export type Adapt = z.infer<typeof AdaptSchema>;
+
+export const CheckSchema = z.object({
+  questions: z
+    .array(z.object({ q: line(300), options: z.array(z.string().min(1).max(200)).length(4), answer: z.number().int().min(0).max(3) }))
+    .length(3),
+});
+export type Check = z.infer<typeof CheckSchema>;
