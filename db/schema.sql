@@ -24,6 +24,7 @@ create table classes (
   name text not null,
   grade int not null check (grade between 5 and 11),
   join_code text not null unique check (join_code ~ '^[A-Z0-9]{6}$'),
+  goal int check (goal between 10 and 100000),  -- class goal: discoveries this month
   created_at timestamptz not null default now()
 );
 
@@ -213,6 +214,15 @@ create table mistake_notes (
   created_at timestamptz not null default now(),
   primary key (task_id, answer)
 );
+
+-- Short teacher announcements, shown on the students' home page for a week.
+create table class_notes (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references classes on delete cascade,
+  text text not null check (length(text) between 1 and 500),
+  created_at timestamptz not null default now()
+);
+create index class_notes_class on class_notes (class_id, created_at desc);
 
 do $$
 declare t text;

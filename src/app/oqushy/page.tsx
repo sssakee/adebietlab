@@ -10,6 +10,7 @@ import { Ornament } from "@/components/Ornament";
 import { Ring } from "@/components/Ring";
 import { Quote } from "@/components/Quote";
 import { ReadingPlan } from "@/components/ReadingPlan";
+import { ClassBoard, WeekMissions } from "@/components/StudentBoard";
 
 export const metadata = { title: "Басты бет" };
 
@@ -103,6 +104,7 @@ export default async function StudentHome() {
       </div>
 
       <div className="flex flex-col gap-6">
+        <ClassBoard classId={u.class_id} />
         <Link href="/oqushy/zhumbaq" data-nav="forward" className="card group flex items-center gap-4 bg-violet-soft" aria-labelledby="riddle">
           <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-violet text-on-color tile" aria-hidden="true">
             <KeyRound className="size-7" />
@@ -115,6 +117,8 @@ export default async function StudentHome() {
           </span>
           <ArrowRight className="size-5 shrink-0 text-violet" aria-hidden="true" />
         </Link>
+
+        <WeekMissions studentId={u.id} />
 
         <section className="card" aria-labelledby="today">
           <h2 id="today" className="mb-4 text-xl font-bold">Бүгінгі зерттеу</h2>

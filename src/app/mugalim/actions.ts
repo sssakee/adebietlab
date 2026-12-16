@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import mammoth from "mammoth";
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { joinCode } from "@/lib/password";
+import { randomInt } from "node:crypto";
+import { hashSecret, joinCode } from "@/lib/password";
 import { namedWork } from "@/lib/work-match";
 import { AiError, generateJson, isMock } from "@/lib/ai";
 import { logAiRequest as logUsage } from "@/lib/ai-quota";
@@ -304,23 +305,27 @@ export async function approveSet(setId: string) {
 export async function assignSet(setId: string, f: FormData) {
   const u = await requireRole("teacher");
   await ownSet(u.id, setId);
-  const classId = str(f, "class_id");
-  await ownClass(u.id, classId);
+  // One set can go to several classes at once (7А, 7Ә, 7Б).
+  const classIds = [...new Set(f.getAll("class_id").map(String))];
+  if (!classIds.length) return;
+  for (const c of classIds) await ownClass(u.id, c);
   const [s] = await sql<{ status: string; parent_id: string | null; child: string | null }[]>`
     select status, parent_id, (select id from task_sets c where c.parent_id = ts.id and c.status = 'approved' limit 1) as child
     from task_sets ts where id = ${setId}`;
   if (s.status !== "approved" || s.parent_id) return; // students never see unapproved tasks; a version goes out with its main set
   const mode = ["off", "limited", "full"].includes(str(f, "ai_mode")) ? str(f, "ai_mode") : "limited";
   const due = str(f, "due_at") || null;
-  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from class_members where class_id = ${classId} and inclusive`;
   await sql.begin(async (tx) => {
-    // With an approved inclusive version and marked students: they get the version, everyone else the main set.
-    const split = s.child && n > 0;
-    await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience) values (${classId}, 'tasks', ${setId}, ${due}, ${mode}, ${split ? "regular" : "all"})`;
-    if (split) await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience) values (${classId}, 'tasks', ${s.child}, ${due}, ${mode}, 'inclusive')`;
+    for (const classId of classIds) {
+      const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from class_members where class_id = ${classId} and inclusive`;
+      // With an approved inclusive version and marked students: they get the version, everyone else the main set.
+      const split = s.child && n > 0;
+      await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience) values (${classId}, 'tasks', ${setId}, ${due}, ${mode}, ${split ? "regular" : "all"})`;
+      if (split) await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience) values (${classId}, 'tasks', ${s.child}, ${due}, ${mode}, 'inclusive')`;
+    }
   });
   revalidatePath("/mugalim", "layout");
-  redirect(`/mugalim/natizheler?c=${classId}`);
+  redirect(`/mugalim/natizheler?c=${classIds[0]}`);
 }
 
 // ---------- grading open answers ----------
@@ -402,4 +407,53 @@ export async function planLesson(setId: string): Promise<{ plan?: LessonPlan; er
   } catch (e) {
     return { error: failure(e) };
   }
+}
+
+// ---------- students, announcements, class goal ----------
+
+async function ownStudent(teacherId: string, studentId: string) {
+  if (!uuid(studentId)) throw new Error("not your student");
+  const [s] = await sql`select 1 from class_members m join classes c on c.id = m.class_id where m.student_id = ${studentId} and c.teacher_id = ${teacherId}`;
+  if (!s) throw new Error("not your student");
+}
+
+/** A new random PIN for a student who forgot theirs: shown to the teacher once, stored only as a hash. */
+export async function resetPin(studentId: string): Promise<{ pin: string }> {
+  const u = await requireRole("teacher");
+  await ownStudent(u.id, studentId);
+  const pin = String(randomInt(0, 10000)).padStart(4, "0");
+  await sql`update profiles set pin_hash = ${hashSecret(pin)} where id = ${studentId} and role = 'student'`;
+  return { pin };
+}
+
+export type NoteState = { ok?: string; error?: string; text?: string };
+
+export async function postNote(classId: string, _: NoteState, f: FormData): Promise<NoteState> {
+  const u = await requireRole("teacher");
+  await ownClass(u.id, classId);
+  const text = str(f, "text");
+  if (!text) return { error: "Хабарландыру мәтінін жазыңыз." };
+  if (text.length > 500) return { error: "Хабарландыру 500 таңбадан аспасын.", text };
+  await sql`insert into class_notes (class_id, text) values (${classId}, ${text})`;
+  revalidatePath("/mugalim/synyptar");
+  revalidatePath("/oqushy");
+  return { ok: "Жарияланды: оқушылар басты бетте бір апта көреді." };
+}
+
+export async function deleteNote(noteId: string) {
+  const u = await requireRole("teacher");
+  if (!uuid(noteId)) return;
+  await sql`delete from class_notes n using classes c where n.id = ${noteId} and c.id = n.class_id and c.teacher_id = ${u.id}`;
+  revalidatePath("/mugalim/synyptar");
+  revalidatePath("/oqushy");
+}
+
+export async function setGoal(classId: string, f: FormData) {
+  const u = await requireRole("teacher");
+  await ownClass(u.id, classId);
+  const n = Number(str(f, "goal"));
+  const goal = Number.isInteger(n) && n >= 10 && n <= 100000 ? n : null;
+  await sql`update classes set goal = ${goal} where id = ${classId}`;
+  revalidatePath("/mugalim/synyptar");
+  revalidatePath("/oqushy", "layout");
 }

@@ -550,3 +550,12 @@
   0% { opacity: 1; rotate: var(--a); translate: 0 0; scale: 1; }
   100% { opacity: 0; rotate: calc(var(--a) + 90deg); translate: calc(cos(var(--a)) * 160px) calc(sin(var(--a)) * 160px); scale: 0.4; }
 }
+
+/* Any teacher page prints as a clean A4 report: no menu, chat or buttons, cards keep together. */
+@media print {
+  body:not(:has(> .print-sheet)) aside,
+  body:not(:has(> .print-sheet)) nav,
+  .no-print { display: none !important; }
+  body:not(:has(> .print-sheet)) .card { box-shadow: none; break-inside: avoid; }
+  body:not(:has(> .print-sheet)) header.hero-bg { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

@@ -5,7 +5,10 @@ import { teacherClasses } from "@/lib/teacher";
 import { NewClassForm } from "./NewClassForm";
 import { PageHead } from "@/components/PageHead";
 import { Submit } from "@/components/Submit";
-import { setInclusive } from "../actions";
+import Link from "next/link";
+import { Target, Trash2 } from "lucide-react";
+import { NoteForm } from "@/components/ClassTools";
+import { deleteNote, setGoal, setInclusive } from "../actions";
 
 export const metadata = { title: "Сыныптарым" };
 
@@ -15,6 +18,16 @@ export default async function Classes() {
   const students = await sql<{ class_id: string; id: string; full_name: string; points: number; inclusive: boolean }[]>`
     select m.class_id, p.id, p.full_name, p.points, m.inclusive from class_members m join profiles p on p.id = m.student_id
     join classes c on c.id = m.class_id where c.teacher_id = ${u.id} order by p.full_name`;
+  const [notes, goals] = await Promise.all([
+    sql<{ id: string; class_id: string; text: string; at: string }[]>`
+      select n.id, n.class_id, n.text, to_char(n.created_at at time zone 'Asia/Almaty', 'DD.MM HH24:MI') as at
+      from class_notes n join classes c on c.id = n.class_id
+      where c.teacher_id = ${u.id} and n.created_at > now() - interval '7 days' order by n.created_at desc`,
+    sql<{ id: string; goal: number | null; got: number }[]>`
+      select c.id, c.goal, coalesce((select sum(l.points)::int from points_log l join class_members m on m.student_id = l.student_id
+        where m.class_id = c.id and l.at >= date_trunc('month', now() at time zone 'Asia/Almaty') at time zone 'Asia/Almaty'), 0) as got
+      from classes c where c.teacher_id = ${u.id}`,
+  ]);
   return (
     <div className="flex flex-col gap-6">
       <PageHead title="Сыныптарым" sub="Оқушылар сынып кодымен, атымен және PIN-мен қосылады." stats={[["Сынып", list.length], ["Оқушы", students.length]]} />
@@ -32,6 +45,32 @@ export default async function Classes() {
                 Сынып коды: <span className="num text-xl tracking-[0.2em]">{c.join_code}</span>
               </p>
             </div>
+            <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_320px]">
+              <div className="grid content-start gap-2">
+                <NoteForm classId={c.id} />
+                {notes.filter((n) => n.class_id === c.id).map((n) => (
+                  <div key={n.id} className="flex items-start gap-3 rounded-2xl bg-soft p-3 text-sm">
+                    <span className="flex-1">{n.text} <span className="text-muted">· {n.at}</span></span>
+                    <form action={deleteNote.bind(null, n.id)}>
+                      <Submit className="text-muted hover:text-red-ink" aria-label="Хабарландыруды өшіру"><Trash2 className="size-4" aria-hidden="true" /></Submit>
+                    </form>
+                  </div>
+                ))}
+              </div>
+              {(() => {
+                const g = goals.find((x) => x.id === c.id);
+                return (
+                  <form action={setGoal.bind(null, c.id)} className="grid content-start gap-2 rounded-2xl bg-gold-soft p-4">
+                    <label htmlFor={`g-${c.id}`} className="label flex items-center gap-1.5"><Target className="size-4" aria-hidden="true" /> Сыныптың айлық мақсаты</label>
+                    <p className="text-sm text-muted">Оқушылардың осы айдағы ортақ ашылымы: <b className="num text-ink">{g?.got ?? 0}</b>{g?.goal ? ` / ${g.goal}` : ""}. Жолақ оқушылардың басты бетінде көрінеді.</p>
+                    <div className="flex gap-2">
+                      <input id={`g-${c.id}`} name="goal" type="number" min={10} max={100000} defaultValue={g?.goal ?? ""} placeholder="200" className="field num w-28" />
+                      <Submit className="btn-gold h-12 px-4">Сақтау</Submit>
+                    </div>
+                  </form>
+                );
+              })()}
+            </div>
             {ss.length ? (
               <table className="mt-4 w-full text-left">
                 <caption className="sr-only">{c.name} оқушылары</caption>
@@ -41,7 +80,9 @@ export default async function Classes() {
                 <tbody>
                   {ss.map((s) => (
                     <tr key={s.id} className="border-t border-line">
-                      <td className="py-3 font-bold">{s.full_name}</td>
+                      <td className="py-3 font-bold">
+                        <Link href={`/mugalim/oqushy/${s.id}`} data-nav="forward" className="underline-offset-4 hover:underline">{s.full_name}</Link>
+                      </td>
                       <td>{levelFor(s.points).name}</td>
                       <td className="num text-right">{s.points}</td>
                       <td className="text-right">

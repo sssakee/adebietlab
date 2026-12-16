@@ -79,7 +79,10 @@ export default async function Analytics({ searchParams }: PageProps<"/mugalim/an
   return (
     <div className="flex flex-col gap-6">
       <PageHead title="Сынып аналитикасы" sub={`${cls.name} сынып · қай тақырып қиын, кім артта қалып жатыр`}>
-        <ClassPicker list={list} current={cls.id} path="/mugalim/analitika" />
+        <div className="flex flex-wrap gap-2">
+          <ClassPicker list={list} current={cls.id} path="/mugalim/analitika" />
+          <Link href={`/mugalim/esep?c=${cls.id}`} data-nav="forward" className="btn-gold h-12 px-6">Тоқсандық есеп</Link>
+        </div>
       </PageHead>
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">

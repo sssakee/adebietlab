@@ -52,6 +52,15 @@ create table if not exists app.mistake_notes (
   primary key (task_id, answer)
 );
 alter table app.mistake_notes enable row level security;
+create table if not exists app.class_notes (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references app.classes on delete cascade,
+  text text not null check (length(text) between 1 and 500),
+  created_at timestamptz not null default now()
+);
+create index if not exists class_notes_class on app.class_notes (class_id, created_at desc);
+alter table app.class_notes enable row level security;
+alter table app.classes add column if not exists goal int check (goal between 10 and 100000);
 alter table app.points_log enable row level security;
 alter table app.quiz_results enable row level security;
 alter table app.words enable row level security;

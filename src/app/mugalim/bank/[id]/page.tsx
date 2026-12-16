@@ -131,12 +131,17 @@ export default async function SetPage({ params, searchParams }: PageProps<"/muga
       ) : !set.parent_id && (
         <form action={assignSet.bind(null, id)} className="card grid items-end gap-4 md:grid-cols-4">
           <h2 className="text-xl font-bold md:col-span-4">Сыныпқа беру</h2>
-          <div>
-            <label htmlFor="cl" className="label">Сынып</label>
-            <select id="cl" name="class_id" required className="field">
-              {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </div>
+          <fieldset>
+            <legend className="label">Сынып (бірнешеуін таңдауға болады)</legend>
+            <div className="flex flex-wrap gap-2">
+              {classes.map((c, i) => (
+                <label key={c.id} className="chip min-h-11 cursor-pointer px-4">
+                  <input type="checkbox" name="class_id" value={c.id} defaultChecked={i === 0} className="sr-only" />
+                  {c.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div>
             <label htmlFor="due" className="label">Мерзімі</label>
             <input id="due" name="due_at" type="date" className="field" />
