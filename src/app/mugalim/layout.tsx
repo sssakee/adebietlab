@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { BarChart3, FolderOpen, LayoutDashboard, PieChart, Shuffle, Users, Wand2 } from "lucide-react";
+import { Notices } from "@/components/Notices";
 import { requireRole } from "@/lib/auth";
 import { Shell } from "@/components/Shell";
 import type { TourStep } from "@/components/Tour";
@@ -30,8 +32,9 @@ const TOUR: TourStep[] = [
 
 export default async function TeacherLayout({ children }: LayoutProps<"/mugalim">) {
   const u = await requireRole("teacher");
+  const compact = (await cookies()).get("density")?.value !== "roomy";
   return (
-    <Shell tour={{ key: "al_tour_teacher", steps: TOUR }} nav={NAV} subtitle="Мұғалім панелі" user={{ name: u.full_name, note: "Қазақ әдебиеті, 5–11 сынып" }}>
+    <Shell tour={{ key: "al_tour_teacher", steps: TOUR }} nav={NAV} subtitle="Мұғалім панелі" aside={<Notices teacherId={u.id} />} compact={compact} user={{ name: u.full_name, note: "Қазақ әдебиеті, 5–11 сынып" }}>
       {children}
     </Shell>
   );

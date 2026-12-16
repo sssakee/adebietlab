@@ -5,18 +5,20 @@ import { AI_TOOLS, MORE_TOOLS, ToolGrid, WORLD_TOOLS } from "@/components/ToolGr
 import { ToolLinks, type Tool } from "@/components/ToolLinks";
 import { PageHead } from "@/components/PageHead";
 import { QUOTES } from "@/lib/quotes";
+import { MasteryPath } from "@/components/MasteryPath";
 
 export const metadata = { title: "Зертхана құралдары" };
 
 const HAS: [Tool, keyof WorkLab][] = [["olen", "poem"], ["char_map", "characters"], ["egerde", "egerde"], ["zheli", "timeline"]];
 
 export default async function Lab() {
-  await requireRole("student");
+  const u = await requireRole("student");
   const works = await sql<{ slug: string; title: string; author: string; lab: WorkLab }[]>`
     select slug, title, author, lab from works where lab <> '{}' order by title`;
   return (
     <div className="flex flex-col gap-6">
       <PageHead title="Зертхана құралдары" sub="Талдау, жаттау және бөлісу құралдары, әдебиет картасы, тарихы мен сөздігі." quote={QUOTES.olen} />
+      <MasteryPath studentId={u.id} />
       <ToolGrid />
       <section aria-labelledby="more">
         <h2 id="more" className="mb-4 text-2xl font-bold">Жаттау және бөлісу</h2>

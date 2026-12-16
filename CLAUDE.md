@@ -62,3 +62,7 @@ npm run smoke        # іске қосылған серверде браузер
 - Дизайн жүйесі беті `/mugalim/dizain` тек әзірлеуде ашылады. Жаңа токен не компонент қосылса, сонда да көрсет.
 - Сурет пен PDF-ті ЖИ оқиды — `src/lib/ocr.ts` (`generateJson`-ға `{ text, image }`). Vercel сұрау шегі 4,5 МБ: сурет браузерде кішірейтіледі (`NotebookPhoto`).
 - Ойын деректері: рулар `class_members.clan`, сыйлық `class_rewards`/`reward_claims` (жұмсау деңгейді түсірмейді: баланс = ұпай − сұралған сыйлықтар), оқушы сұрақтары `student_questions`, бейне `profiles.avatar` (`src/lib/avatar.ts`).
+- Шеберлік жолы — `src/lib/mastery.ts` (саты алдыңғысы өткенде ашылады). Кейіпкер карточкалары — `src/lib/heroes.ts`, жауап `points_log`-қа `hero:<id>` (2 ұпай, тек бірінші әрекет) не `hero-miss:<id>` (0) болып жазылады.
+- Мұғалім көрінісінің тығыздығы — `density` cookie (`DensityToggle`), `data-density="compact"` `--card-pad` пен кесте шегінісін кішірейтеді. Жаңа карточка `card` утилитасын қолданса, өзі ілеседі.
+- «Дала» токендері: `zhusan`, `zhusan-ink`, `zhusan-soft`, `kiiz`, `kiiz-line` (өлең беті, ертегі мөрлері). Мәтін мен фон жұбы `src/lib/contrast.test.ts`-те 4,5:1-ге тексеріледі: жаңа токен жұбы қосылса, сол тізімге де қос.
+- QR — `qrcode` пакеті (`sheet-export.ts`-тегі `qr` блогы), Open Graph суреті — `public/og.png`, maskable белгі — `public/icons/icon-maskable-512.png`.

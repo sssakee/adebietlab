@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PersonalRecord } from "@/components/PersonalRecord";
 import { ArrowRight, Check, Crown, Flame, KeyRound, Mic2, Zap } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
@@ -110,6 +111,7 @@ export default async function Baige() {
         </div>
       </section>
 
+      <PersonalRecord studentId={u.id} />
       <section className="card" aria-labelledby="rating">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="rating" className="text-xl font-bold">Апталық рейтинг</h2>

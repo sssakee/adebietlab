@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Flame, KeyRound, Search, Sparkles, Star, Waypoints } from "lucide-react";
+import { ArrowRight, AudioLines, Flame, GitBranch, KeyRound, Search, Sparkles, Star, Waypoints } from "lucide-react";
 import { ToolGrid } from "@/components/ToolGrid";
 import { requireRole } from "@/lib/auth";
 import { LEVELS, levelFor } from "@/lib/grading";
@@ -23,15 +23,28 @@ export default async function StudentHome() {
     streak(u.id),
     todayCount(u.id),
     studentAssignments(u.id, u.class_id),
-    sql<{ title: string; slug: string; found: number; total: number }[]>`
-      select w.title, w.slug, (l.result->>'found')::int as found, (l.result->>'total')::int as total
+    // «Жалғаса берсін»: the most recent lab work left unfinished, whatever the tool.
+    sql<{ title: string; slug: string; kind: "char_map" | "zheli" | "olen"; found: number; total: number }[]>`
+      select w.title, w.slug, l.kind,
+        coalesce((l.result->>'found')::int, (l.result->>'orderOk')::int, ((l.result->>'meter_ok')::boolean)::int + ((l.result->>'rhyme_ok')::boolean)::int, 0) as found,
+        coalesce((l.result->>'total')::int, 2) as total
       from lab_works l join works w on w.id = l.work_id
-      where l.student_id = ${u.id} and l.kind = 'char_map' order by l.updated_at desc limit 1`,
+      where l.student_id = ${u.id} and (
+        (l.kind = 'char_map' and l.result->>'found' <> l.result->>'total')
+        or (l.kind = 'zheli' and (l.result->>'orderOk' <> l.result->>'total' or l.result->>'elementsOk' <> l.result->>'total'))
+        or (l.kind = 'olen' and not ((l.result->>'meter_ok')::boolean and (l.result->>'rhyme_ok')::boolean)))
+      order by l.updated_at desc limit 1`,
     sql<{ best: number }[]>`select best from quiz_results where student_id = ${u.id} and quiz = 'zhumbaq:' || current_date::text`,
     sql<{ goal: string | null }[]>`select goal from profiles where id = ${u.id}`,
   ]);
   const goal = isGoal(prof?.goal) ? prof.goal : null;
   const lvl = levelFor(u.points);
+  const TOOLS = {
+    char_map: { name: "Кейіпкер картасы", unit: "Табылған байланыс", path: "karta", icon: Waypoints, soft: "bg-violet-soft text-violet" },
+    zheli: { name: "Оқиға желісі", unit: "Орнында тұрған оқиға", path: "zheli", icon: GitBranch, soft: "bg-green-soft text-green-ink" },
+    olen: { name: "Өлең өлшегіш", unit: "Дұрыс жауап", path: "olen", icon: AudioLines, soft: "bg-accent-soft text-primary-dark" },
+  };
+  const tool = TOOLS[map?.kind ?? "char_map"];
   const next = list.find((a) => a.status === "new");
 
   // Қырантай reads the day: asleep late at night, celebrating a met goal, waiting while nothing is done yet.
@@ -81,20 +94,20 @@ export default async function StudentHome() {
         <section aria-labelledby="cont">
           <h2 id="cont" className="mb-4 text-2xl font-bold">Зертханалық жұмысты жалғастыру</h2>
           <div className="card flex flex-col gap-5 sm:flex-row sm:items-center">
-            <span className="grid size-28 shrink-0 place-items-center rounded-3xl bg-violet-soft text-violet" aria-hidden="true">
-              <Waypoints className="size-14" strokeWidth={1.6} />
+            <span className={`grid size-28 shrink-0 place-items-center rounded-3xl ${tool.soft}`} aria-hidden="true">
+              <tool.icon className="size-14" strokeWidth={1.6} />
             </span>
             <div className="min-w-0 flex-1">
-              <span className="tag bg-violet-soft text-violet">Кейіпкер картасы</span>
-              <p className="mt-2 text-xl font-bold">{map ? `«${map.title}»` : "«Қозы Көрпеш – Баян сұлу» жыры"}</p>
+              <span className={`tag ${tool.soft}`}>{tool.name}</span>
+              <p className="mt-2 text-xl font-bold">{map ? `«${map.title}» шығармасында қалдың` : "«Қозы Көрпеш – Баян сұлу» жыры"}</p>
               <p className="mt-1 text-sm font-medium text-muted">
-                {map ? `Табылған байланыс: ${map.found} / ${map.total}` : "Әлі басталмады — кейіпкерлерді байланыстырып көр"}
+                {map ? `${tool.unit}: ${map.found} / ${map.total}` : "Әлі басталмады — кейіпкерлерді байланыстырып көр"}
               </p>
-              <div className="mt-3 h-2.5 rounded-full bg-accent-soft" role="progressbar" aria-label="Табылған байланыстар" aria-valuemin={0} aria-valuemax={map?.total ?? 6} aria-valuenow={map?.found ?? 0}>
+              <div className="mt-3 h-2.5 rounded-full bg-accent-soft" role="progressbar" aria-label={tool.unit} aria-valuemin={0} aria-valuemax={map?.total ?? 6} aria-valuenow={map?.found ?? 0}>
                 <div className="h-full rounded-full bg-primary" style={{ width: `${map ? (100 * map.found) / map.total : 0}%` }} />
               </div>
             </div>
-            <Link href={`/oqushy/zertkhana/karta/${map?.slug ?? "kozy-korpesh"}`} className="btn-primary h-14 px-8">
+            <Link href={`/oqushy/zertkhana/${tool.path}/${map?.slug ?? "kozy-korpesh"}`} className="btn-primary h-14 px-8">
               {map ? "Жалғастыру" : "Бастау"}
             </Link>
           </div>

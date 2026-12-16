@@ -9,7 +9,7 @@ import { PoemPage } from "@/components/PoemPage";
 export const metadata = { title: "Дизайн жүйесі" };
 
 // Every colour token, so a new one can be checked in both themes before it is used.
-const TOKENS = ["bg", "surface", "soft", "sunk", "line", "ink", "muted", "primary", "primary-dark", "primary-edge", "accent-soft", "gold", "gold-2", "gold-soft", "red", "red-ink", "red-soft", "green", "green-ink", "green-soft", "violet", "violet-soft", "violet-faint", "magenta", "navy", "navy-deep", "hero"];
+const TOKENS = ["bg", "surface", "soft", "sunk", "line", "ink", "muted", "primary", "primary-dark", "primary-edge", "accent-soft", "gold", "gold-2", "gold-soft", "red", "red-ink", "red-soft", "green", "green-ink", "green-soft", "violet", "violet-soft", "violet-faint", "magenta", "navy", "navy-deep", "hero", "zhusan", "zhusan-ink", "zhusan-soft", "kiiz", "kiiz-line"];
 const GENRES = ["Батырлар жыры", "Лиро-эпостық жыр", "Ертегі", "Өлең", "Роман", "Әңгіме", "Аңыз", "Мысал"];
 
 /** The building blocks in one place; only in development (`next dev`), never on the live site. */

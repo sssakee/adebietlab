@@ -10,14 +10,14 @@ import { namedWork } from "@/lib/work-match";
 import { AiError, generateJson, isMock, type Usage } from "@/lib/ai";
 import { checkMessage } from "@/lib/safety";
 import { formatAnswer, type DbTask } from "@/components/TaskFields";
-import { CLUSTER_SYSTEM, DEFENSE_SYSTEM, HOOK_SYSTEM, LETTER_SYSTEM, MISCON_SYSTEM, REVIEW_SYSTEM, clusterUser, defenseUser, hookUser, letterUser, misconUser, reviewUser } from "@/lib/ai/prompts/studio";
-import { ClustersSchema, LettersSchema, MisconceptionsSchema, QuestionsSchema, ReviewSchema, type Misconceptions, type Questions, type Review } from "@/lib/ai/schemas";
+import { RUBRIC_SYSTEM, rubricUser, CLUSTER_SYSTEM, DEFENSE_SYSTEM, HOOK_SYSTEM, LETTER_SYSTEM, MISCON_SYSTEM, REVIEW_SYSTEM, clusterUser, defenseUser, hookUser, letterUser, misconUser, reviewUser } from "@/lib/ai/prompts/studio";
+import { rubricSchema, type RubricAi, ClustersSchema, LettersSchema, MisconceptionsSchema, QuestionsSchema, ReviewSchema, type Misconceptions, type Questions, type Review } from "@/lib/ai/schemas";
 import { groupSkills, scored as scoredRows } from "@/lib/skills";
 import { mark } from "@/lib/term";
 import { dealClans, parseNames } from "@/lib/clans";
 import { addPoints } from "@/lib/queries";
 import { logAiRequest as logUsage } from "@/lib/ai-quota";
-import { mockAdapt, mockClusters, mockDefense, mockGenerate, mockGroups, mockHook, mockLessonPlan, mockLetters, mockMisconceptions, mockReview } from "@/lib/ai/mock";
+import { mockRubric, mockAdapt, mockClusters, mockDefense, mockGenerate, mockGroups, mockHook, mockLessonPlan, mockLetters, mockMisconceptions, mockReview } from "@/lib/ai/mock";
 import { aiGrade } from "@/lib/ai-grade";
 import { OCR_TYPES, readFile } from "@/lib/ocr";
 import { FINAL_KINDS, GenerationSchema, GroupPlanSchema, LessonPlanSchema, SET_KINDS, TASK_TYPE_LABEL, type GroupPlan, type LessonPlan, TaskSchema, type FinalKind, type SetKind, type Task } from "@/lib/ai/schemas";
@@ -628,6 +628,20 @@ export type ClusterView = { label: string; comment: string; score: number; subs:
  * Similar open answers to one task in groups (Gradescope style). Only the answers go to the AI, by
  * number; names are matched back here. Answers that hold personal data stay out, in their own group.
  */
+/** «Өз рубрикам»: the teacher's criterion becomes descriptors; the text goes back into the form, saved only by the teacher. */
+export async function rubricFrom(setId: string, taskId: string, criterion: string): Promise<Ai<RubricAi>> {
+  const u = await requireRole("teacher");
+  await ownSet(u.id, setId);
+  if (!uuid(taskId)) return { error: "Тапсырма табылмады." };
+  const c = String(criterion).trim().slice(0, 500);
+  if (c.length < 5) return { error: "Алдымен критерийді жазыңыз." };
+  if (!checkMessage(c).ok) return { error: "Критерийде жеке дерек болмасын." };
+  const [t] = await sql<{ prompt: string; points: number }[]>`select prompt, points from tasks where id = ${taskId} and set_id = ${setId}`;
+  if (!t) return { error: "Тапсырма табылмады." };
+  const p = { prompt: t.prompt, criterion: c, points: t.points };
+  return teacherAi(u.id, async () => (isMock() ? { data: mockRubric(p) } : generateJson(RUBRIC_SYSTEM, rubricUser(p), rubricSchema(t.points))));
+}
+
 export async function groupAnswers(assignmentId: string, taskId: string): Promise<Ai<{ max: number; groups: ClusterView[] }>> {
   const u = await requireRole("teacher");
   if (!uuid(assignmentId) || !uuid(taskId)) return { error: "Тапсырма табылмады." };

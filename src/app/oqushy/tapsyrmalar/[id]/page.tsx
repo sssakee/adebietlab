@@ -10,6 +10,7 @@ import { formatAnswer, TaskFields, type DbTask } from "@/components/TaskFields";
 import { submitAssignment } from "@/app/oqushy/actions";
 import { LabHeader } from "../../zertkhana/LabHeader";
 import { Submit } from "@/components/Submit";
+import { SendingNote } from "@/components/SendingNote";
 import { StepByStep } from "@/components/StepByStep";
 import { WhyWrong } from "@/components/WhyWrong";
 import { Revise } from "@/components/Revise";
@@ -126,6 +127,7 @@ export default async function AssignmentPage({ params }: PageProps<"/oqushy/taps
               </div>
             </>
           )}
+          <SendingNote />
         </form>
       )}
     </div>

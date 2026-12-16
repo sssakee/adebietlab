@@ -204,6 +204,12 @@ export type Evidence = z.infer<typeof EvidenceSchema>;
 export const ReflectSchema = z.object({ praise: z.string().min(5).max(300), task: z.string().min(5).max(300), why: z.string().min(5).max(300) });
 export type Reflect = z.infer<typeof ReflectSchema>;
 
+/** The teacher's own criterion turned into descriptors whose points add up to the task's points. */
+export const rubricSchema = (points: number) =>
+  z.object({ descriptors: z.array(z.object({ text: z.string().min(3).max(200), points: z.number().int().min(1).max(10) })).min(1).max(5) })
+    .refine((r) => r.descriptors.reduce((s, d) => s + d.points, 0) === points, { message: `дескриптор балдарының қосындысы ${points} болуы керек` });
+export type RubricAi = { descriptors: { text: string; points: number }[] };
+
 /** Similar open answers in groups; one comment and score per group. */
 export const ClustersSchema = z.object({
   groups: z.array(z.object({ label: z.string().min(2).max(120), members: z.array(z.number().int().min(0)).min(1), comment: z.string().min(5).max(500), score: z.number().int().min(0).max(100) })).min(1).max(6),

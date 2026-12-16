@@ -64,6 +64,12 @@
   --color-blob-a: #5b2ee0;
   --color-blob-b: #a3168a;
   --color-blob-c: #13309c;
+  /* «Дала»: the steppe beside the sky blue and sun gold — wormwood green and felt beige (poem pages, tale stamps) */
+  --color-zhusan: #6f8f5e;
+  --color-zhusan-ink: #46653a;
+  --color-zhusan-soft: #e3ecd9;
+  --color-kiiz: #f6eedd;
+  --color-kiiz-line: #e2d3b4;
   --radius-card: 24px;
 }
 
@@ -106,6 +112,24 @@
   --color-blob-a: #4f2db9;
   --color-blob-b: #821c70;
   --color-blob-c: #172973;
+  --color-zhusan: #8fae7b;
+  --color-zhusan-ink: #a9c793;
+  --color-zhusan-soft: #1b2a17;
+  --color-kiiz: #221d14;
+  --color-kiiz-line: #3d3424;
+}
+
+/* Density: one switch. Students get roomy cards; a teacher can pick the compact view for long tables. */
+:root {
+  --card-pad: 1.5rem;
+}
+[data-density="compact"] {
+  --card-pad: 1rem;
+  --radius-card: 18px;
+}
+[data-density="compact"] td,
+[data-density="compact"] th {
+  padding-block: 0.35rem;
 }
 
 @layer base {
@@ -144,7 +168,8 @@
    soft blurred shadows. Pressing pushes the thing down onto its edge. No blur anywhere: it is
    the costliest thing to paint on a cheap phone. */
 @utility card {
-  @apply rounded-[var(--radius-card)] bg-surface p-6;
+  @apply rounded-[var(--radius-card)] bg-surface;
+  padding: var(--card-pad);
   border: 2px solid var(--color-line);
   box-shadow: 0 4px 0 var(--color-line);
 }
@@ -320,6 +345,9 @@
 }
 /* Қырантайдың көңіл-күйі */
 @keyframes mood-joy { 0%, 100% { translate: 0 0; } 30% { translate: 0 -12px; } 45% { translate: 0 0; } 60% { translate: 0 -6px; } 75% { translate: 0 0; } }
+@keyframes envelope-flap { from { scale: 1 -1; } }
+@keyframes envelope-fly { to { opacity: 0; translate: 60px -50px; rotate: -18deg; scale: 0.4; } }
+@keyframes envelope-reader { from { opacity: 0; scale: 0.6; } }
 @keyframes mood-think { 0%, 100% { rotate: 0deg; } 50% { rotate: -6deg; } }
 @keyframes mood-wonder { 0%, 100% { scale: 1; } 12% { scale: 1.08; } 24% { scale: 0.98; } 36% { scale: 1; } }
 @keyframes mood-sad { 0%, 100% { translate: 0 4px; rotate: 3deg; } 50% { translate: 0 6px; rotate: 4deg; } }
@@ -392,6 +420,10 @@
   }
   .mood-joy { animation: mood-joy 2.4s var(--out) infinite; }
   .mood-think { animation: mood-think 3.2s ease-in-out infinite; transform-origin: 50% 90%; }
+  /* Submitting a work: the flap closes, the envelope flies off up-right, then Қырантай sits down to read it. */
+  .envelope-flap { animation: envelope-flap 0.35s ease-in both; transform-origin: 50% 10%; transform-box: fill-box; }
+  .envelope-fly { animation: envelope-fly 0.6s 0.4s ease-in both; }
+  .envelope-reader { animation: envelope-reader 0.4s 0.9s var(--spring) both; }
   .thinking { animation: dim 1.4s ease-in-out infinite; }
   .mood-wonder { animation: mood-wonder 2.8s var(--spring) infinite; }
   .mood-sad { animation: mood-sad 4s ease-in-out infinite; transform-origin: 50% 100%; }

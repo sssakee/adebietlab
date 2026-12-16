@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bot, CalendarClock, Download, Smartphone } from "lucide-react";
+import { Bot, CalendarClock, Download, QrCode, Smartphone } from "lucide-react";
 import { extendDue } from "../actions";
 import { Submit } from "@/components/Submit";
 import { ClusterTool } from "@/components/GradeTools";
@@ -87,6 +87,12 @@ async function TaskTable({ a, classId }: { a: { id: string; set_id: string; audi
                 <Smartphone className="size-4" aria-hidden="true" /> Жылдам тексеру
               </Link>
             )}
+            <a href={`/mugalim/bank/${a.set_id}/zhukteu?f=pdf&v=oqushy&a=${a.id}`} target="_blank" rel="noopener" className="btn-ghost">
+              <QrCode className="size-4" aria-hidden="true" /> Қағаз парақ (QR)
+            </a>
+            <a href={`/mugalim/natizheler/csv?a=${a.id}&f=journal`} className="btn-ghost" download title="№, аты-жөні, балл, ең жоғары балл, пайыз, баға: электрондық журналдың ретімен">
+              <Download className="size-4" aria-hidden="true" /> Журналға
+            </a>
             <a href={`/mugalim/natizheler/csv?a=${a.id}`} className="btn-ghost" download>
               <Download className="size-4" aria-hidden="true" /> Excel-ге (CSV)
             </a>

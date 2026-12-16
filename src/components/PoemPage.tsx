@@ -5,7 +5,7 @@ export function PoemPage({ text }: { text: string }) {
   let n = 0;
   const stanzas = text.trim().split(/\n\s*\n/).map((st) => st.split("\n").map((l) => ({ l: l.trim(), n: ++n })));
   return (
-    <div className="book-page rounded-2xl bg-soft px-6 py-8 sm:px-10">
+    <div className="book-page rounded-2xl border-2 border-kiiz-line bg-kiiz px-6 py-8 sm:px-10">
       {stanzas.map((st, i) => (
         <ol key={i} className="mb-6 last:mb-0" start={st[0].n}>
           {st.map(({ l, n }) => (

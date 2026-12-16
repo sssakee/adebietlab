@@ -354,6 +354,15 @@ create table set_likes (
   primary key (set_id, teacher_id)
 );
 
+-- Teacher pages filter by these columns on every load (results, analytics, brief): keep them indexed.
+create index points_log_student on points_log (student_id, at);
+create index submissions_student on submissions (student_id);
+create index assignments_class on assignments (class_id, created_at desc);
+create index tasks_set on tasks (set_id, position);
+create index class_members_student on class_members (student_id);
+create index classes_teacher on classes (teacher_id);
+create index task_sets_teacher on task_sets (teacher_id);
+
 do $$
 declare t text;
 begin

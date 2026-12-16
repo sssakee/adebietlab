@@ -185,6 +185,13 @@ create table if not exists app.tts_cache (
   created_at timestamptz not null default now()
 );
 alter table app.tts_cache enable row level security;
+create index if not exists points_log_student on app.points_log (student_id, at);
+create index if not exists submissions_student on app.submissions (student_id);
+create index if not exists assignments_class on app.assignments (class_id, created_at desc);
+create index if not exists tasks_set on app.tasks (set_id, position);
+create index if not exists class_members_student on app.class_members (student_id);
+create index if not exists classes_teacher on app.classes (teacher_id);
+create index if not exists task_sets_teacher on app.task_sets (teacher_id);
 alter table app.points_log enable row level security;
 alter table app.quiz_results enable row level security;
 alter table app.words enable row level security;

@@ -351,6 +351,13 @@ export function mockReflect(p: { liked: string; hard: string; weak: string }) {
   return { praise: `«${p.liked.slice(0, 60)}» деп жазғаның — ойланып оқығаныңның белгісі.`, task, why: "Қиын тұсқа аз-аздан, бірақ тұрақты оралсаң, ол жеңілдейді." };
 }
 
+/** Demo descriptors: the criterion split at commas and «және», points shared out to add up. */
+export function mockRubric(p: { criterion: string; points: number }) {
+  const parts = p.criterion.split(/,|;|\sжәне\s/).map((x) => x.trim()).filter((x) => x.length > 2).slice(0, Math.min(5, p.points));
+  const list = parts.length ? parts : [p.criterion];
+  return { descriptors: list.map((text, i) => ({ text, points: Math.floor(p.points / list.length) + (i < p.points % list.length ? 1 : 0) })) };
+}
+
 /** Demo grouping: long answers (with a reason) in one group, short ones in another. */
 export function mockClusters(p: { max: number; answers: string[] }) {
   const long = p.answers.map((a, i) => [a, i] as const).filter(([a]) => /себебі|өйткені|сондықтан|дәлел/i.test(a) || a.length > 120).map(([, i]) => i);

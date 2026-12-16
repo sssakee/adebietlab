@@ -20,6 +20,7 @@ import { ReflectSchema, type Reflect } from "@/lib/ai/schemas";
 import { REFLECT_SYSTEM, reflectUser } from "@/lib/ai/prompts/studio";
 import { mockReflect } from "@/lib/ai/mock";
 import { SKILL } from "@/lib/skills";
+import { HEROES, heroOptions } from "@/lib/heroes";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -327,4 +328,23 @@ export async function answerClassQuestion(questionId: string, pick: number): Pro
   if (ok) await addPoints(u.id, 1, `${reason}:ok`);
   revalidatePath("/oqushy/baige");
   return { right: q.answer, ok };
+}
+
+/** «Кейіпкер карточкалары»: the right name opens the card; stars only when it was the first try. */
+export async function guessHero(id: string, pick: string): Promise<{ ok: boolean; points: number }> {
+  const u = await requireRole("student");
+  const h = HEROES.find((x) => x.id === id);
+  if (!h || !heroOptions(id).includes(pick)) return { ok: false, points: 0 };
+  const [seen] = await sql<{ won: boolean; missed: boolean }[]>`
+    select bool_or(reason = ${`hero:${id}`}) as won, bool_or(reason = ${`hero-miss:${id}`}) as missed from points_log where student_id = ${u.id} and reason in (${`hero:${id}`}, ${`hero-miss:${id}`})`;
+  if (seen?.won) return { ok: true, points: 0 };
+  if (pick !== h.name) {
+    if (!seen?.missed) await sql`insert into points_log (student_id, points, reason) values (${u.id}, 0, ${`hero-miss:${id}`})`;
+    return { ok: false, points: 0 };
+  }
+  const points = seen?.missed ? 0 : 2;
+  if (points) await addPoints(u.id, points, `hero:${id}`);
+  else await sql`insert into points_log (student_id, points, reason) values (${u.id}, 0, ${`hero:${id}`})`;
+  revalidatePath("/oqushy", "layout");
+  return { ok: true, points };
 }

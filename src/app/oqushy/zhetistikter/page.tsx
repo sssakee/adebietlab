@@ -12,6 +12,7 @@ import { Avatar } from "@/components/Avatar";
 import { cleanLook, nextUnlock } from "@/lib/avatar";
 import { groupSkills, scored } from "@/lib/skills";
 import { Reflection } from "@/components/Reflection";
+import { TaleStamps } from "@/components/TaleStamps";
 import { GoalPicker } from "@/components/GoalPicker";
 import { isGoal } from "@/lib/goals";
 import type { Reflect } from "@/lib/ai/schemas";
@@ -123,6 +124,7 @@ export default async function Achievements() {
         <Yurt scores={skills} />
       </section>
       <Reflection saved={refl ?? null} weak={weak} />
+      <TaleStamps studentId={u.id} />
       <GoalPicker goal={isGoal(goal) ? goal : null} />
       <section className="card" aria-labelledby="b">
         <h2 id="b" className="mb-4 text-xl font-bold">Белгілер</h2>
