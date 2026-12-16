@@ -107,6 +107,7 @@ create table assignments (
   created_at timestamptz not null default now(),
   -- who sees it: everyone, or (when the set has an inclusive version) only the regular / only the inclusive students
   audience text not null default 'all' check (audience in ('all', 'regular', 'inclusive')),
+  opens_at timestamptz,  -- scheduled: students see it only from this moment
   check ((kind = 'tasks' and set_id is not null) or (kind = 'lab' and work_id is not null))
 );
 

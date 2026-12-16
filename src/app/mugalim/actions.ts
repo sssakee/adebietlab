@@ -319,13 +319,15 @@ export async function assignSet(setId: string, f: FormData) {
   if (s.status !== "approved" || s.parent_id) return; // students never see unapproved tasks; a version goes out with its main set
   const mode = ["off", "limited", "full"].includes(str(f, "ai_mode")) ? str(f, "ai_mode") : "limited";
   const due = str(f, "due_at") || null;
+  // Scheduled: the assignment appears for students at this moment (Almaty time), not at once.
+  const opens = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(str(f, "opens_at")) ? `${str(f, "opens_at")}:00+05:00` : null;
   await sql.begin(async (tx) => {
     for (const classId of classIds) {
       const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from class_members where class_id = ${classId} and inclusive`;
       // With an approved inclusive version and marked students: they get the version, everyone else the main set.
       const split = s.child && n > 0;
-      await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience) values (${classId}, 'tasks', ${setId}, ${due}, ${mode}, ${split ? "regular" : "all"})`;
-      if (split) await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience) values (${classId}, 'tasks', ${s.child}, ${due}, ${mode}, 'inclusive')`;
+      await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience, opens_at) values (${classId}, 'tasks', ${setId}, ${due}, ${mode}, ${split ? "regular" : "all"}, ${opens})`;
+      if (split) await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience, opens_at) values (${classId}, 'tasks', ${s.child}, ${due}, ${mode}, 'inclusive', ${opens})`;
     }
   });
   revalidatePath("/mugalim", "layout");

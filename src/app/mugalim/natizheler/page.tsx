@@ -16,8 +16,9 @@ export default async function Results({ searchParams }: PageProps<"/mugalim/nati
   const { list, cls } = await pickClass(u.id, sp.c);
   if (!cls) return <p className="card text-muted">Алдымен сынып ашыңыз.</p>;
 
-  const assignments = await sql<{ id: string; kind: string; title: string; set_id: string | null; work_id: string | null; lab_tools: string[]; due: string | null; audience: string }[]>`
-    select a.id, a.kind, a.audience, coalesce(ts.title, w.title) as title, a.set_id, a.work_id, a.lab_tools, to_char(a.due_at, 'DD.MM') as due
+  const assignments = await sql<{ id: string; kind: string; title: string; set_id: string | null; work_id: string | null; lab_tools: string[]; due: string | null; audience: string; opens: string | null }[]>`
+    select a.id, a.kind, a.audience, coalesce(ts.title, w.title) as title, a.set_id, a.work_id, a.lab_tools, to_char(a.due_at, 'DD.MM') as due,
+      case when a.opens_at > now() then to_char(a.opens_at at time zone 'Asia/Almaty', 'DD.MM HH24:MI') end as opens
     from assignments a left join task_sets ts on ts.id = a.set_id left join works w on w.id = a.work_id
     where a.class_id = ${cls.id} order by a.created_at desc`;
   const a = assignments.find((x) => x.id === sp.a) ?? assignments[0];
@@ -39,7 +40,7 @@ export default async function Results({ searchParams }: PageProps<"/mugalim/nati
             {assignments.map((x) => (
               <Link key={x.id} href={`/mugalim/natizheler?c=${cls.id}&a=${x.id}`} aria-current={x.id === a.id ? "page" : undefined}
                 className={`tag px-4 py-2.5 text-sm ${x.id === a.id ? "bg-primary text-on-color" : "bg-surface text-ink hover:bg-accent-soft"}`}>
-                {x.kind === "lab" ? `Зертхана: «${x.title}»` : x.title}{x.audience === "inclusive" && " · инклюзивті нұсқа"}{x.due && ` · ${x.due}`}
+                {x.kind === "lab" ? `Зертхана: «${x.title}»` : x.title}{x.audience === "inclusive" && " · инклюзивті нұсқа"}{x.due && ` · ${x.due}`}{x.opens && ` · ашылады ${x.opens}`}
               </Link>
             ))}
           </nav>

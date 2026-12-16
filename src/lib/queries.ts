@@ -68,9 +68,9 @@ export type StudentAssignment = {
  * Whether the student sees assignment `a` (needs `a` in scope): a set with an inclusive version goes out as
  * two assignments, one per audience. Work the student already handed in stays visible if the mark changes.
  */
-export const seesAssignment = (studentId: string) => sql`(a.audience = 'all'
+export const seesAssignment = (studentId: string) => sql`((a.opens_at is null or a.opens_at <= now()) and (a.audience = 'all'
   or a.audience = (select case when cm.inclusive then 'inclusive' else 'regular' end from class_members cm where cm.class_id = a.class_id and cm.student_id = ${studentId})
-  or exists (select 1 from submissions vs where vs.assignment_id = a.id and vs.student_id = ${studentId}))`;
+  or exists (select 1 from submissions vs where vs.assignment_id = a.id and vs.student_id = ${studentId})))`;
 
 export const studentAssignments = cache(async (studentId: string, classId: string | null) => {
   if (!classId) return [];

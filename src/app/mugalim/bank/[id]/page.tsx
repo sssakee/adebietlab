@@ -143,6 +143,10 @@ export default async function SetPage({ params, searchParams }: PageProps<"/muga
             </div>
           </fieldset>
           <div>
+            <label htmlFor="op" className="label">Ашылатын уақыты (қаласаңыз)</label>
+            <input id="op" name="opens_at" type="datetime-local" className="field" />
+          </div>
+          <div>
             <label htmlFor="due" className="label">Мерзімі</label>
             <input id="due" name="due_at" type="date" className="field" />
           </div>
