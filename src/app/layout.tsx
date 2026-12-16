@@ -12,6 +12,7 @@ export const metadata: Metadata = {
   title: { default: "ӘдебиетLab", template: "%s · ӘдебиетLab" },
   openGraph: { type: "website", locale: "kk_KZ", siteName: "ӘдебиетLab", title: "ӘдебиетLab — қазақ әдебиеті зертханасы", description, images: ["/mascot/kyrantay.png"] },
   description,
+  icons: { apple: "/icons/icon-192.png" },
 };
 
 export const viewport: Viewport = {

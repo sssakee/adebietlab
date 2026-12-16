@@ -23,7 +23,7 @@ export default async function History() {
       </nav>
       <ol className="relative flex flex-col gap-5 border-l-4 border-accent-soft pl-6 sm:pl-8">
         {ERAS.map((e, i) => (
-          <li key={e.id} id={e.id} className="relative scroll-mt-6">
+          <li key={e.id} id={e.id} className="reveal relative scroll-mt-6">
             <span className="num absolute -left-[42px] top-5 grid size-9 place-items-center rounded-full bg-primary font-bold text-on-color sm:-left-[50px]" aria-hidden="true">
               {i + 1}
             </span>

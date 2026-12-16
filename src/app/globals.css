@@ -559,3 +559,54 @@
   body:not(:has(> .print-sheet)) .card { box-shadow: none; break-inside: avoid; }
   body:not(:has(> .print-sheet)) header.hero-bg { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* Wave 6: small moments. Only opacity / translate / scale / rotate, only with motion allowed. */
+@media (prefers-reduced-motion: no-preference) {
+  /* «+N ашылым» rises from the top of the page and fades. */
+  .points-fly {
+    animation: points-fly 2.2s var(--out) both;
+  }
+  /* Loading: the ornament strip under the skeleton slides by one motif, endlessly. */
+  .skeleton-oyu {
+    animation: oyu-slide 1.2s linear infinite;
+  }
+  /* Quiz results: a right answer bounces once, a wrong one shakes twice by 2°. */
+  .react-ok {
+    animation: react-ok 0.5s var(--spring) both;
+    animation-delay: calc(var(--i, 0) * 80ms);
+  }
+  .react-no {
+    animation: react-no 0.5s ease-in-out both;
+    animation-delay: calc(var(--i, 0) * 80ms);
+  }
+  /* History timeline: each century slides in as it scrolls into view (pure CSS, no observer). */
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 25%;
+    }
+  }
+}
+@keyframes points-fly {
+  0% { opacity: 0; translate: -50% 30px; scale: 0.7; }
+  15% { opacity: 1; translate: -50% 0; scale: 1.08; }
+  25% { scale: 1; }
+  75% { opacity: 1; translate: -50% -8px; }
+  100% { opacity: 0; translate: -50% -60px; }
+}
+@keyframes oyu-slide {
+  to { translate: -36px 0; }
+}
+@keyframes react-ok {
+  0% { scale: 0.96; }
+  50% { scale: 1.03; }
+  100% { scale: 1; }
+}
+@keyframes react-no {
+  20%, 60% { rotate: -2deg; }
+  40%, 80% { rotate: 2deg; }
+}
+@keyframes reveal {
+  from { opacity: 0; translate: 0 40px; }
+}

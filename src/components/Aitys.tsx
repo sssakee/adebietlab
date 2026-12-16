@@ -50,7 +50,11 @@ export function Aitys() {
   // The clock runs only while someone is writing; at zero the stanza goes in as it is.
   useEffect(() => {
     if (!started || done) return;
-    const t = setTimeout(() => (left <= 1 ? finish() : setLeft(left - 1)), 1000);
+    const t = setTimeout(() => {
+      if (left <= 1) return finish();
+      if (left <= 6) sfx.tap(); // the last five seconds tick
+      setLeft(left - 1);
+    }, 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- finish reads the current stanza on purpose
   }, [started, done, left]);

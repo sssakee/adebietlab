@@ -7,6 +7,7 @@ import { Shell } from "@/components/Shell";
 import { ChatWidget } from "@/components/ChatWidget";
 import type { TourStep } from "@/components/Tour";
 import { LevelUp } from "@/components/LevelUp";
+import { PointsFly } from "@/components/PointsFly";
 
 const NAV = [
   { href: "/oqushy", label: "Басты бет", short: "Басты", icon: <Home />, exact: true },
@@ -48,6 +49,7 @@ export default async function StudentLayout({ children }: LayoutProps<"/oqushy">
     <Shell tour={{ key: "al_tour_student", steps: TOUR }} nav={NAV} aside={aside} floating={
         <>
           <ChatWidget />
+          <PointsFly userId={u.id} points={u.points} />
           <LevelUp userId={u.id} index={levelFor(u.points).index} name={levelFor(u.points).name} />
         </>
       } user={{ name: u.full_name, note: `${u.class_name ?? ""} · ${levelFor(u.points).name} зерттеуші` }}>

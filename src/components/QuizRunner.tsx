@@ -59,7 +59,7 @@ export function QuizRunner({ quiz, seed, questions }: { quiz: string; seed: stri
           {questions.map((x, k) => {
             const ok = picks[k] === result.answers[k];
             return (
-              <li key={k} className={`rounded-2xl p-4 ${ok ? "bg-green-soft" : "bg-red-soft"}`}>
+              <li key={k} className={`rounded-2xl p-4 ${ok ? "react-ok bg-green-soft" : "react-no bg-red-soft"}`} style={{ "--i": k } as React.CSSProperties}>
                 <p className="flex items-start gap-2 font-bold">
                   {ok ? <Check className="mt-0.5 size-5 shrink-0 text-green-ink" aria-label="Дұрыс" /> : <X className="mt-0.5 size-5 shrink-0 text-red-ink" aria-label="Қате" />}
                   {x.q}
