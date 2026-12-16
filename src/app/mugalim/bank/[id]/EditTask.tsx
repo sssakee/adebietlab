@@ -1,8 +1,32 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useState, useTransition } from "react";
+import { Sparkles } from "lucide-react";
 import { TASK_TYPES, TASK_TYPE_LABEL } from "@/lib/ai/schemas";
 import type { DbTask } from "@/components/TaskFields";
-import { updateTask } from "../../actions";
+import { rubricFrom, updateTask } from "../../actions";
+
+/** «Өз рубрикам»: the teacher writes the criterion in a few words, the AI writes descriptors into the field. */
+function RubricButton({ setId, taskId, field }: { setId: string; taskId: string; field: string }) {
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState("");
+  return (
+    <div className="mt-2">
+      <button type="button" disabled={pending} className="btn-ghost h-10 px-3 text-sm"
+        onClick={() => start(async () => {
+          const el = document.getElementById(field) as HTMLTextAreaElement | null;
+          if (!el) return;
+          const criterion = el.value.replace(/Дескриптор[\s\S]*$/i, "").replace(/^Бағалау критерийі\s*:\s*/i, "").trim();
+          const r = await rubricFrom(setId, taskId, criterion);
+          if ("error" in r) return setMsg(r.error);
+          el.value = `Бағалау критерийі: ${criterion.replace(/[.;]\s*$/, "")}. Дескриптор: ${r.data.descriptors.map((d) => `${d.text} – ${d.points} балл`).join("; ")}`;
+          setMsg("ЖИ дескриптор жазды. Тексеріп, «Сақтау» басыңыз.");
+        })}>
+        <Sparkles className="size-4 text-violet" aria-hidden="true" /> {pending ? "Жазып жатыр…" : "Дескрипторды ЖИ жазсын"}
+      </button>
+      {msg && <p role="status" className="mt-1 text-xs font-bold">{msg}</p>}
+    </div>
+  );
+}
 
 export function EditTask({ setId, task: t }: { setId: string; task: DbTask }) {
   const [state, action, pending] = useActionState(updateTask.bind(null, setId, t.id), undefined);
@@ -37,7 +61,8 @@ export function EditTask({ setId, task: t }: { setId: string; task: DbTask }) {
         </div>
         <div>
           <label htmlFor={f("criteria")} className="label">Критерий</label>
-          <textarea id={f("criteria")} name="criteria" rows={2} defaultValue={v.criteria ?? t.criteria} className="field" />
+          <textarea id={f("criteria")} name="criteria" rows={3} defaultValue={v.criteria ?? t.criteria} className="field" />
+          {t.type === "open" && <RubricButton setId={setId} taskId={t.id} field={f("criteria")} />}
         </div>
         <div>
           <label htmlFor={f("src")} className="label">Дереккөзі</label>

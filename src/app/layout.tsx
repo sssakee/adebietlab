@@ -10,8 +10,10 @@ const description = "5–11 сынып оқушылары мен қазақ әд
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: "ӘдебиетLab", template: "%s · ӘдебиетLab" },
-  openGraph: { type: "website", locale: "kk_KZ", siteName: "ӘдебиетLab", title: "ӘдебиетLab — қазақ әдебиеті зертханасы", description, images: ["/mascot/kyrantay.png"] },
+  openGraph: { type: "website", locale: "kk_KZ", siteName: "ӘдебиетLab", title: "ӘдебиетLab — қазақ әдебиеті зертханасы", description, images: [{ url: "/og.png", width: 1200, height: 630, alt: "ӘдебиетLab — қазақ әдебиеті зертханасы" }] },
+  twitter: { card: "summary_large_image", images: ["/og.png"] },
   description,
+  icons: { apple: "/icons/icon-192.png" },
 };
 
 export const viewport: Viewport = {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Check, LoaderCircle, RotateCw, ShieldCheck, X } from "lucide-react";
 import { submitQuiz, type QuizResult } from "@/app/oqushy/baige/actions";
 import { playSfx, sfx } from "./Sfx";
+import { rememberMissed } from "./SecondChance";
 
 type Q = { q: string; options: string[] };
 
@@ -22,7 +23,9 @@ export function QuizRunner({ quiz, seed, questions }: { quiz: string; seed: stri
     start(async () => {
       const r = await submitQuiz(quiz, seed, picks);
       setResult(r);
-      if (!("error" in r)) playSfx(r.score * 2 >= r.total);
+      if ("error" in r) return;
+      playSfx(r.score * 2 >= r.total);
+      rememberMissed(r.answers.flatMap((a, i) => (picks[i] === a ? [] : [{ key: quiz, seed, i }])));
     });
 
   if (result && !("error" in result))
@@ -56,7 +59,7 @@ export function QuizRunner({ quiz, seed, questions }: { quiz: string; seed: stri
           {questions.map((x, k) => {
             const ok = picks[k] === result.answers[k];
             return (
-              <li key={k} className={`rounded-2xl p-4 ${ok ? "bg-green-soft" : "bg-red-soft"}`}>
+              <li key={k} className={`rounded-2xl p-4 ${ok ? "react-ok bg-green-soft" : "react-no bg-red-soft"}`} style={{ "--i": k } as React.CSSProperties}>
                 <p className="flex items-start gap-2 font-bold">
                   {ok ? <Check className="mt-0.5 size-5 shrink-0 text-green-ink" aria-label="Дұрыс" /> : <X className="mt-0.5 size-5 shrink-0 text-red-ink" aria-label="Қате" />}
                   {x.q}

@@ -4,12 +4,22 @@ import { redirect } from "next/navigation";
 import mammoth from "mammoth";
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { joinCode } from "@/lib/password";
+import { randomInt } from "node:crypto";
+import { hashSecret, joinCode } from "@/lib/password";
 import { namedWork } from "@/lib/work-match";
-import { AiError, generateJson, isMock } from "@/lib/ai";
+import { AiError, generateJson, isMock, type Usage } from "@/lib/ai";
+import { checkMessage } from "@/lib/safety";
+import { formatAnswer, type DbTask } from "@/components/TaskFields";
+import { RUBRIC_SYSTEM, rubricUser, CLUSTER_SYSTEM, DEFENSE_SYSTEM, HOOK_SYSTEM, LETTER_SYSTEM, MISCON_SYSTEM, REVIEW_SYSTEM, clusterUser, defenseUser, hookUser, letterUser, misconUser, reviewUser } from "@/lib/ai/prompts/studio";
+import { rubricSchema, type RubricAi, ClustersSchema, LettersSchema, MisconceptionsSchema, QuestionsSchema, ReviewSchema, type Misconceptions, type Questions, type Review } from "@/lib/ai/schemas";
+import { groupSkills, scored as scoredRows } from "@/lib/skills";
+import { mark } from "@/lib/term";
+import { dealClans, parseNames } from "@/lib/clans";
+import { addPoints } from "@/lib/queries";
 import { logAiRequest as logUsage } from "@/lib/ai-quota";
-import { mockAdapt, mockGenerate, mockGroups, mockLessonPlan } from "@/lib/ai/mock";
+import { mockRubric, mockAdapt, mockClusters, mockDefense, mockGenerate, mockGroups, mockHook, mockLessonPlan, mockLetters, mockMisconceptions, mockReview } from "@/lib/ai/mock";
 import { aiGrade } from "@/lib/ai-grade";
+import { OCR_TYPES, readFile } from "@/lib/ocr";
 import { FINAL_KINDS, GenerationSchema, GroupPlanSchema, LessonPlanSchema, SET_KINDS, TASK_TYPE_LABEL, type GroupPlan, type LessonPlan, TaskSchema, type FinalKind, type SetKind, type Task } from "@/lib/ai/schemas";
 import { GENERATE_TASKS_SYSTEM, generateTasksUser } from "@/lib/ai/prompts/generate-tasks";
 import { GROUPS_SYSTEM, groupsUser } from "@/lib/ai/prompts/groups";
@@ -102,7 +112,7 @@ type Work = { id: string; title: string; author: string; summary: string; text: 
 const fromWork = (w: Work, note = ""): Material => ({ text: [`${w.author}, «${w.title}».`, w.summary, w.text ?? ""].filter(Boolean).join("\n\n"), title: `«${w.title}»`, workId: w.id, note });
 
 /** Material in this order: file, pasted text, a library work, or a library work the title names ("Абай, «Қыс»"). */
-async function materialFrom(f: FormData): Promise<Material> {
+async function materialFrom(f: FormData, teacherId: string): Promise<Material> {
   const file = f.get("file");
   if (file instanceof File && file.size > 0) {
     if (file.size > 10 * 1024 * 1024) throw new AiError("Файл 10 МБ-тан аспауы керек.");
@@ -116,7 +126,13 @@ async function materialFrom(f: FormData): Promise<Material> {
       } catch {
         throw new AiError("DOCX файлы ашылмады. Оны Word-та қайта сақтап көріңіз немесе мәтінін көшіріп қойыңыз.");
       }
-    } else throw new AiError("Әзірге тек TXT және DOCX файлдары қабылданады. PDF не DOC болса, мәтінін көшіріп «мәтінді қойыңыз» өрісіне қойыңыз.");
+    } else if (OCR_TYPES[file.type]) {
+      // A textbook page photo or a PDF: the AI copies the text off the page first, then makes tasks from it.
+      const r = await readFile(file, "page");
+      await logUsage(teacherId, r.usage);
+      if (r.text.length < 30) throw new AiError("Файлдан мәтін оқылмады. Айқынырақ сурет жүктеңіз не мәтінін көшіріп қойыңыз.");
+      return { text: r.text, title: file.name.replace(/\.\w+$/, ""), workId: null, note: "Материал файлдан ЖИ арқылы оқылды: тапсырмаларды мәтінмен салыстырып шығыңыз." };
+    } else throw new AiError("TXT, DOCX, PDF не сурет (JPG, PNG) файлын жүктеңіз. DOC болса, Word-та DOCX етіп сақтаңыз.");
     return { text, title: file.name.replace(/\.(txt|docx)$/i, ""), workId: null, note: "" };
   }
   const pasted = str(f, "text");
@@ -174,7 +190,7 @@ async function generate(_: GenState, f: FormData): Promise<GenState> {
   let r;
   let material = "";
   try {
-    const m = await materialFrom(f);
+    const m = await materialFrom(f, u.id);
     material = m.text.replace(/\r/g, "").replace(/\u0000/g, "").trim().slice(0, 30_000);
     if (material.length < 30)
       return { error: m.workId ? "Бұл шығарманың мәтіні кітапханада жоқ. Сабаққа керек үзіндіні «мәтінді қойыңыз» өрісіне қойыңыз." : "Материал тым қысқа. Кемінде бірнеше сөйлем керек.", material: m.workId ? "" : material };
@@ -290,8 +306,37 @@ export async function updateTask(setId: string, taskId: string, _: unknown, f: F
 export async function deleteTask(setId: string, taskId: string) {
   const u = await requireRole("teacher");
   await ownSet(u.id, setId);
-  await sql`delete from tasks where id = ${taskId} and set_id = ${setId} and (select status from task_sets where id = ${setId}) = 'draft'`;
+  if (!uuid(taskId)) return;
+  const [t] = await sql`delete from tasks where id = ${taskId} and set_id = ${setId} and (select status from task_sets where id = ${setId}) = 'draft' returning *`;
+  if (t) await keepForUndo(u.id, "tasks", t, String(t.prompt));
   revalidatePath(`/mugalim/bank/${setId}`);
+}
+
+// ---------- «Қайтару» ----------
+
+async function keepForUndo(teacherId: string, tbl: "tasks" | "class_notes", row: object, label: string) {
+  await sql`delete from undo_log where created_at < now() - interval '1 day'`;
+  await sql`insert into undo_log (teacher_id, tbl, data, label) values (${teacherId}, ${tbl}, ${sql.json(row as never)}, ${label.slice(0, 80)})`;
+}
+
+/** Puts a deleted task or note back as it was (same id and position). A task only while its set is still a draft. */
+export async function undoDelete(undoId: string) {
+  const u = await requireRole("teacher");
+  if (!uuid(undoId)) return;
+  const [x] = await sql<{ tbl: "tasks" | "class_notes"; data: Record<string, unknown> }[]>`select tbl, data from undo_log where id = ${undoId} and teacher_id = ${u.id}`;
+  if (!x) return;
+  if (x.tbl === "tasks") {
+    await ownSet(u.id, String(x.data.set_id));
+    await sql`insert into tasks select * from jsonb_populate_record(null::tasks, ${sql.json(x.data as never)})
+      where (select status from task_sets where id = ${String(x.data.set_id)}) = 'draft' on conflict do nothing`;
+    revalidatePath(`/mugalim/bank/${x.data.set_id}`);
+  } else {
+    await ownClass(u.id, String(x.data.class_id));
+    await sql`insert into class_notes select * from jsonb_populate_record(null::class_notes, ${sql.json(x.data as never)}) on conflict do nothing`;
+    revalidatePath("/mugalim/synyptar");
+    revalidatePath("/oqushy");
+  }
+  await sql`delete from undo_log where id = ${undoId}`;
 }
 
 export async function approveSet(setId: string) {
@@ -304,23 +349,29 @@ export async function approveSet(setId: string) {
 export async function assignSet(setId: string, f: FormData) {
   const u = await requireRole("teacher");
   await ownSet(u.id, setId);
-  const classId = str(f, "class_id");
-  await ownClass(u.id, classId);
+  // One set can go to several classes at once (7А, 7Ә, 7Б).
+  const classIds = [...new Set(f.getAll("class_id").map(String))];
+  if (!classIds.length) return;
+  for (const c of classIds) await ownClass(u.id, c);
   const [s] = await sql<{ status: string; parent_id: string | null; child: string | null }[]>`
     select status, parent_id, (select id from task_sets c where c.parent_id = ts.id and c.status = 'approved' limit 1) as child
     from task_sets ts where id = ${setId}`;
   if (s.status !== "approved" || s.parent_id) return; // students never see unapproved tasks; a version goes out with its main set
   const mode = ["off", "limited", "full"].includes(str(f, "ai_mode")) ? str(f, "ai_mode") : "limited";
   const due = str(f, "due_at") || null;
-  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from class_members where class_id = ${classId} and inclusive`;
+  // Scheduled: the assignment appears for students at this moment (Almaty time), not at once.
+  const opens = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(str(f, "opens_at")) ? `${str(f, "opens_at")}:00+05:00` : null;
   await sql.begin(async (tx) => {
-    // With an approved inclusive version and marked students: they get the version, everyone else the main set.
-    const split = s.child && n > 0;
-    await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience) values (${classId}, 'tasks', ${setId}, ${due}, ${mode}, ${split ? "regular" : "all"})`;
-    if (split) await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience) values (${classId}, 'tasks', ${s.child}, ${due}, ${mode}, 'inclusive')`;
+    for (const classId of classIds) {
+      const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from class_members where class_id = ${classId} and inclusive`;
+      // With an approved inclusive version and marked students: they get the version, everyone else the main set.
+      const split = s.child && n > 0;
+      await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience, opens_at) values (${classId}, 'tasks', ${setId}, ${due}, ${mode}, ${split ? "regular" : "all"}, ${opens})`;
+      if (split) await tx`insert into assignments (class_id, kind, set_id, due_at, ai_mode, audience, opens_at) values (${classId}, 'tasks', ${s.child}, ${due}, ${mode}, 'inclusive', ${opens})`;
+    }
   });
   revalidatePath("/mugalim", "layout");
-  redirect(`/mugalim/natizheler?c=${classId}`);
+  redirect(`/mugalim/natizheler?c=${classIds[0]}`);
 }
 
 // ---------- grading open answers ----------
@@ -349,9 +400,54 @@ export async function saveGrades(subId: string, f: FormData) {
   const s = await ownSubmission(u.id, subId);
   const open = await sql<{ id: string; points: number }[]>`select id, points from tasks where set_id = ${s.set_id} and type = 'open'`;
   const scores = Object.fromEntries(open.map((t) => [t.id, Math.max(0, Math.min(t.points, Number(f.get(`s_${t.id}`)) || 0))]));
-  await sql`update submissions set teacher_scores = ${sql.json(scores)}, feedback = ${str(f, "feedback").slice(0, 1000)}, status = 'graded', ai_graded = false where id = ${subId}`;
+  await sql`update submissions set teacher_scores = ${sql.json(scores)}, feedback = ${str(f, "feedback").slice(0, 1000)}, status = 'graded', ai_graded = false, reviewed_at = now() where id = ${subId}`;
   revalidatePath("/mugalim/natizheler", "layout");
   redirect(`/mugalim/natizheler/${subId}?ok=1`);
+}
+
+/** A later deadline for the chosen students only; the others keep the assignment's own date. */
+export async function extendDue(assignmentId: string, f: FormData) {
+  const u = await requireRole("teacher");
+  if (!uuid(assignmentId)) throw new Error("not your assignment");
+  const [a] = await sql<{ class_id: string }[]>`select a.class_id from assignments a join classes c on c.id = a.class_id where a.id = ${assignmentId} and c.teacher_id = ${u.id}`;
+  if (!a) throw new Error("not your assignment");
+  const back = `/mugalim/natizheler?c=${a.class_id}&a=${assignmentId}`;
+  const due = str(f, "due_at");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || due < new Date().toISOString().slice(0, 10)) redirect(`${back}&err=${encodeURIComponent("Бүгіннен кейінгі күнді таңдаңыз.")}`);
+  const ids = f.getAll("s").map(String).filter((x) => uuid(x));
+  if (!ids.length) redirect(`${back}&err=${encodeURIComponent("Кемінде бір оқушыны белгілеңіз.")}`);
+  const r = await sql`insert into due_extensions (assignment_id, student_id, due_at)
+    select ${assignmentId}, m.student_id, ${due} from class_members m where m.class_id = ${a.class_id} and m.student_id = any(${ids}::uuid[])
+    on conflict (assignment_id, student_id) do update set due_at = excluded.due_at`;
+  revalidatePath("/mugalim", "layout");
+  revalidatePath("/oqushy", "layout");
+  redirect(`${back}&ext=${r.count}`);
+}
+
+/** Teacher's short voice comment on a submission (≤ 20 s, ≤ 1 MB), played on the student's result page. */
+export async function saveVoice(subId: string, f: FormData): Promise<{ error?: string; ok?: boolean }> {
+  const u = await requireRole("teacher");
+  await ownSubmission(u.id, subId);
+  const file = f.get("audio");
+  if (!(file instanceof File) || file.size === 0) return { error: "Жазба бос." };
+  if (file.size > 1024 * 1024) return { error: "Жазба тым ұзын: 20 секундқа дейін сөйлеңіз." };
+  const mime = file.type.split(";")[0];
+  if (!/^audio\/(webm|ogg|mp4|mpeg|aac|x-m4a)$/.test(mime)) return { error: "Бұл дыбыс пішімі қабылданбайды." };
+  const audio = new Uint8Array(await file.arrayBuffer());
+  await sql`insert into submission_audio (submission_id, audio, mime) values (${subId}, ${audio}, ${mime})
+    on conflict (submission_id) do update set audio = excluded.audio, mime = excluded.mime, created_at = now()`;
+  revalidatePath("/mugalim/natizheler", "layout");
+  revalidatePath("/oqushy", "layout");
+  return { ok: true };
+}
+
+export async function deleteVoice(subId: string): Promise<{ ok: boolean }> {
+  const u = await requireRole("teacher");
+  await ownSubmission(u.id, subId);
+  await sql`delete from submission_audio where submission_id = ${subId}`;
+  revalidatePath("/mugalim/natizheler", "layout");
+  revalidatePath("/oqushy", "layout");
+  return { ok: true };
 }
 
 // ---------- groups ----------
@@ -402,4 +498,380 @@ export async function planLesson(setId: string): Promise<{ plan?: LessonPlan; er
   } catch (e) {
     return { error: failure(e) };
   }
+}
+
+// ---------- students, announcements, class goal ----------
+
+async function ownStudent(teacherId: string, studentId: string) {
+  if (!uuid(studentId)) throw new Error("not your student");
+  const [s] = await sql`select 1 from class_members m join classes c on c.id = m.class_id where m.student_id = ${studentId} and c.teacher_id = ${teacherId}`;
+  if (!s) throw new Error("not your student");
+}
+
+/** A new random PIN for a student who forgot theirs: shown to the teacher once, stored only as a hash. */
+export async function resetPin(studentId: string): Promise<{ pin: string }> {
+  const u = await requireRole("teacher");
+  await ownStudent(u.id, studentId);
+  const pin = String(randomInt(0, 10000)).padStart(4, "0");
+  await sql`update profiles set pin_hash = ${hashSecret(pin)} where id = ${studentId} and role = 'student'`;
+  return { pin };
+}
+
+export type NoteState = { ok?: string; error?: string; text?: string };
+
+export async function postNote(classId: string, _: NoteState, f: FormData): Promise<NoteState> {
+  const u = await requireRole("teacher");
+  await ownClass(u.id, classId);
+  const text = str(f, "text");
+  if (!text) return { error: "Хабарландыру мәтінін жазыңыз." };
+  if (text.length > 500) return { error: "Хабарландыру 500 таңбадан аспасын.", text };
+  await sql`insert into class_notes (class_id, text) values (${classId}, ${text})`;
+  revalidatePath("/mugalim/synyptar");
+  revalidatePath("/oqushy");
+  return { ok: "Жарияланды: оқушылар басты бетте бір апта көреді." };
+}
+
+export async function deleteNote(noteId: string) {
+  const u = await requireRole("teacher");
+  if (!uuid(noteId)) return;
+  const [n] = await sql`delete from class_notes n using classes c where n.id = ${noteId} and c.id = n.class_id and c.teacher_id = ${u.id} returning n.*`;
+  if (n) await keepForUndo(u.id, "class_notes", n, String(n.text));
+  revalidatePath("/mugalim/synyptar");
+  revalidatePath("/oqushy");
+}
+
+export async function setGoal(classId: string, f: FormData) {
+  const u = await requireRole("teacher");
+  await ownClass(u.id, classId);
+  const n = Number(str(f, "goal"));
+  const goal = Number.isInteger(n) && n >= 10 && n <= 100000 ? n : null;
+  await sql`update classes set goal = ${goal} where id = ${classId}`;
+  revalidatePath("/mugalim/synyptar");
+  revalidatePath("/oqushy", "layout");
+}
+
+// ---------- AI lesson helpers: ой қозғау, қорғау сұрақтары, түсінбеушілік есебі ----------
+
+type Ai<T> = { data: T } | { error: string };
+
+async function teacherAi<T>(teacherId: string, run: () => Promise<{ data: T; usage?: Usage }>): Promise<Ai<T>> {
+  try {
+    const r = await run();
+    await logUsage(teacherId, r.usage);
+    return { data: r.data };
+  } catch (e) {
+    console.error(e);
+    return { error: e instanceof AiError ? e.userMessage : "ЖИ жауап бере алмады. Сәлден кейін қайталаңыз." };
+  }
+}
+
+/** Three problem questions that tie the work to the students' own lives, for the start of a lesson. */
+export async function lessonHook(slug: string, grade: number): Promise<Ai<Questions>> {
+  const u = await requireRole("teacher");
+  const [w] = await sql<{ title: string; summary: string }[]>`select title, summary from works where slug = ${String(slug)}`;
+  if (!w) return { error: "Шығарманы таңдаңыз." };
+  const p = { work: w.title, grade: Number(grade) || 7, summary: w.summary };
+  return teacherAi(u.id, async () => (isMock() ? { data: mockHook(p) } : generateJson(HOOK_SYSTEM, hookUser(p), QuestionsSchema)));
+}
+
+/** Two oral-defence questions built on this student's own open answers. Answers with personal data stay out. */
+export async function defenseQuestions(subId: string): Promise<Ai<Questions>> {
+  const u = await requireRole("teacher");
+  await ownSubmission(u.id, subId);
+  const rows = await sql<{ prompt: string; answer: string | null }[]>`
+    select t.prompt, s.answers->>t.id::text as answer from submissions s join assignments a on a.id = s.assignment_id
+    join tasks t on t.set_id = a.set_id where s.id = ${subId} and t.type = 'open' order by t.position`;
+  const items = rows.filter((r) => r.answer && r.answer.trim().length > 15 && checkMessage(r.answer).ok).map((r) => ({ prompt: r.prompt, answer: r.answer!.slice(0, 1200) }));
+  if (!items.length) return { error: "Бұл жұмыста ашық жауап жоқ не ол тым қысқа." };
+  return teacherAi(u.id, async () => (isMock() ? { data: mockDefense(items) } : generateJson(DEFENSE_SYSTEM, defenseUser(items), QuestionsSchema)));
+}
+
+/** The class's three most common misunderstandings, from the closed tasks it missed most. Names never go to the AI. */
+export async function misconceptionReport(classId: string): Promise<Ai<Misconceptions>> {
+  const u = await requireRole("teacher");
+  await ownClass(u.id, classId);
+  const rows = await sql<(DbTask & { answer: unknown; got: number })[]>`
+    select t.id, t.type, t.prompt, t.options, t.answer_key, t.criteria, t.points, t.source_ref,
+      s.answers->t.id::text as answer, coalesce((s.auto_scores->>t.id::text)::int, 0) as got
+    from submissions s join assignments a on a.id = s.assignment_id join tasks t on t.set_id = a.set_id
+    where a.class_id = ${classId} and t.type <> 'open'`;
+  const byTask = new Map<string, { t: DbTask; n: number; ok: number; wrong: Map<string, number> }>();
+  for (const r of rows) {
+    const e = byTask.get(r.id) ?? { t: r, n: 0, ok: 0, wrong: new Map() };
+    e.n++;
+    if (r.got >= r.points) e.ok++;
+    else {
+      const a = formatAnswer(r, r.answer);
+      e.wrong.set(a, (e.wrong.get(a) ?? 0) + 1);
+    }
+    byTask.set(r.id, e);
+  }
+  const worst = [...byTask.values()]
+    .filter((e) => e.wrong.size)
+    .sort((a, b) => a.ok / a.n - b.ok / b.n)
+    .slice(0, 5)
+    .map((e) => ({
+      prompt: e.t.prompt.slice(0, 200),
+      right: formatAnswer(e.t, e.t.answer_key),
+      wrong: [...e.wrong].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([a]) => a),
+      pct: Math.round((100 * e.ok) / e.n),
+    }));
+  if (!worst.length) return { error: "Жабық сұрақтарда қате әлі жоқ: есепке дерек жетпейді." };
+  return teacherAi(u.id, async () => (isMock() ? { data: mockMisconceptions(worst) } : generateJson(MISCON_SYSTEM, misconUser(worst), MisconceptionsSchema)));
+}
+
+// ---------- grading at scale: ұқсас жауаптар, жылдам тексеру ----------
+
+export type ClusterView = { label: string; comment: string; score: number; subs: { id: string; name: string; answer: string }[] };
+
+/**
+ * Similar open answers to one task in groups (Gradescope style). Only the answers go to the AI, by
+ * number; names are matched back here. Answers that hold personal data stay out, in their own group.
+ */
+/** «Өз рубрикам»: the teacher's criterion becomes descriptors; the text goes back into the form, saved only by the teacher. */
+export async function rubricFrom(setId: string, taskId: string, criterion: string): Promise<Ai<RubricAi>> {
+  const u = await requireRole("teacher");
+  await ownSet(u.id, setId);
+  if (!uuid(taskId)) return { error: "Тапсырма табылмады." };
+  const c = String(criterion).trim().slice(0, 500);
+  if (c.length < 5) return { error: "Алдымен критерийді жазыңыз." };
+  if (!checkMessage(c).ok) return { error: "Критерийде жеке дерек болмасын." };
+  const [t] = await sql<{ prompt: string; points: number }[]>`select prompt, points from tasks where id = ${taskId} and set_id = ${setId}`;
+  if (!t) return { error: "Тапсырма табылмады." };
+  const p = { prompt: t.prompt, criterion: c, points: t.points };
+  return teacherAi(u.id, async () => (isMock() ? { data: mockRubric(p) } : generateJson(RUBRIC_SYSTEM, rubricUser(p), rubricSchema(t.points))));
+}
+
+export async function groupAnswers(assignmentId: string, taskId: string): Promise<Ai<{ max: number; groups: ClusterView[] }>> {
+  const u = await requireRole("teacher");
+  if (!uuid(assignmentId) || !uuid(taskId)) return { error: "Тапсырма табылмады." };
+  const rows = await sql<{ id: string; name: string; answer: string | null; prompt: string; criteria: string; points: number }[]>`
+    select s.id, p.full_name as name, s.answers->>t.id::text as answer, t.prompt, t.criteria, t.points
+    from submissions s join assignments a on a.id = s.assignment_id join classes c on c.id = a.class_id
+    join tasks t on t.set_id = a.set_id join profiles p on p.id = s.student_id
+    where a.id = ${assignmentId} and t.id = ${taskId} and t.type = 'open' and c.teacher_id = ${u.id} order by p.full_name`;
+  const usable = rows.filter((r) => r.answer && r.answer.trim().length > 2 && checkMessage(r.answer).ok);
+  if (usable.length < 3) return { error: "Топтауға кемінде 3 жауап керек." };
+  const t = rows[0];
+  const p = { prompt: t.prompt, criteria: t.criteria, max: t.points, answers: usable.map((r) => r.answer!.slice(0, 600)) };
+  const r = await teacherAi(u.id, async () => (isMock() ? { data: mockClusters(p) } : generateJson(CLUSTER_SYSTEM, clusterUser(p), ClustersSchema)));
+  if ("error" in r) return r;
+  const seen = new Set<number>();
+  const groups: ClusterView[] = r.data.groups.map((g) => ({
+    label: g.label,
+    comment: g.comment,
+    score: Math.min(t.points, g.score),
+    subs: g.members.filter((i) => i < usable.length && !seen.has(i) && seen.add(i)).map((i) => ({ id: usable[i].id, name: usable[i].name, answer: usable[i].answer! })),
+  })).filter((g) => g.subs.length);
+  const rest = rows.filter((x) => !usable.includes(x) || !groups.some((g) => g.subs.some((s) => s.id === x.id)));
+  if (rest.length) groups.push({ label: "Жеке қарау керек", comment: "", score: 0, subs: rest.map((x) => ({ id: x.id, name: x.name, answer: x.answer ?? "—" })) });
+  return { data: { max: t.points, groups } };
+}
+
+/** One comment and one score for a whole group of answers; the teacher's own decision, so ai_graded turns off. */
+export async function applyGroup(assignmentId: string, taskId: string, subIds: string[], score: number, comment: string): Promise<{ ok: number } | { error: string }> {
+  const u = await requireRole("teacher");
+  if (!uuid(assignmentId) || !uuid(taskId) || !subIds.every((id) => uuid(id))) return { error: "Дерек дұрыс емес." };
+  const [t] = await sql<{ points: number }[]>`
+    select t.points from tasks t join assignments a on a.set_id = t.set_id join classes c on c.id = a.class_id
+    where a.id = ${assignmentId} and t.id = ${taskId} and c.teacher_id = ${u.id}`;
+  if (!t) return { error: "Тапсырма табылмады." };
+  const pts = Math.max(0, Math.min(t.points, Math.round(Number(score)) || 0));
+  const note = String(comment ?? "").trim().slice(0, 500);
+  const done = await sql`update submissions set
+      teacher_scores = teacher_scores || jsonb_build_object(${taskId}::text, ${pts}::int),
+      ai_suggestions = ai_suggestions || jsonb_build_object(${taskId}::text, jsonb_build_object('suggested_score', ${pts}::int, 'feedback', ${note}::text)),
+      status = 'graded', ai_graded = false, reviewed_at = now()
+    where assignment_id = ${assignmentId} and id = any(${subIds}::uuid[]) returning id`;
+  revalidatePath("/mugalim/natizheler", "layout");
+  revalidatePath("/oqushy", "layout");
+  return { ok: done.length };
+}
+
+/**
+ * Жылдам тексеру: the teacher confirms a work from the phone. Unchanged scores keep the AI's mark
+ * (ai_graded stays); a changed score is the teacher's own grade.
+ */
+export async function confirmWork(subId: string, scores: Record<string, number>): Promise<{ ok: true } | { error: string }> {
+  const u = await requireRole("teacher");
+  if (!uuid(subId)) return { error: "Жұмыс табылмады." };
+  const s = await ownSubmission(u.id, subId);
+  const open = await sql<{ id: string; points: number }[]>`select id, points from tasks where set_id = ${s.set_id} and type = 'open'`;
+  const [cur] = await sql<{ teacher_scores: Record<string, number> }[]>`select teacher_scores from submissions where id = ${subId}`;
+  const next = Object.fromEntries(open.map((t) => [t.id, Math.max(0, Math.min(t.points, Math.round(Number(scores?.[t.id] ?? cur.teacher_scores[t.id] ?? 0))))]));
+  const changed = open.some((t) => next[t.id] !== cur.teacher_scores[t.id]);
+  await sql`update submissions set teacher_scores = ${sql.json(next)}, status = 'graded', reviewed_at = now()${changed ? sql`, ai_graded = false` : sql``} where id = ${subId}`;
+  revalidatePath("/mugalim/natizheler", "layout");
+  revalidatePath("/oqushy", "layout");
+  return { ok: true };
+}
+
+// ---------- the AI's second look at a set, term letters ----------
+
+/** Екінші тексеру: the AI reviews a set's keys, ambiguity and level against the material; kept on the set. */
+export async function reviewSet(setId: string): Promise<Ai<Review>> {
+  const u = await requireRole("teacher");
+  await ownSet(u.id, setId);
+  const [set] = await sql<{ grade: number; material_text: string }[]>`select grade, material_text from task_sets where id = ${setId}`;
+  const tasks = await sql<DbTask[]>`select id, type, prompt, options, answer_key, criteria, points, source_ref from tasks where set_id = ${setId} order by position`;
+  if (!tasks.length) return { error: "Жинақта тапсырма жоқ." };
+  const p = { grade: set.grade, material: set.material_text.slice(0, 8000), tasks: tasks.map((t) => ({ prompt: t.prompt, type: TASK_TYPE_LABEL[t.type], options: t.options, key: formatAnswer(t, t.answer_key), criteria: t.criteria })) };
+  const r = await teacherAi(u.id, async () => (isMock() ? { data: mockReview(tasks) } : generateJson(REVIEW_SYSTEM, reviewUser(p), ReviewSchema)));
+  if ("error" in r) return r;
+  const data = { ...r.data, items: r.data.items.filter((i) => i.task <= tasks.length) };
+  await sql`update task_sets set review = ${sql.json({ ...data, at: new Date().toISOString() })} where id = ${setId}`;
+  revalidatePath(`/mugalim/bank/${setId}`);
+  return { data };
+}
+
+export type Letter = { name: string; text: string };
+
+/** Тоқсан соңындағы хат: a short personal letter per student from their mark and skills. Names never go to the AI. */
+export async function termLetters(classId: string): Promise<Ai<Letter[]>> {
+  const u = await requireRole("teacher");
+  await ownClass(u.id, classId);
+  const scored = scoredRows(sql`select student_id from class_members where class_id = ${classId}`, classId);
+  const [students, skills] = await Promise.all([
+    sql<{ id: string; full_name: string; pct: number | null; done: number }[]>`
+      select p.id, p.full_name,
+        (select round(100.0 * sum(got) / nullif(sum(max), 0))::int from (${scored}) x where x.student_id = p.id) as pct,
+        (select count(*)::int from submissions s join assignments a on a.id = s.assignment_id where a.class_id = ${classId} and s.student_id = p.id) as done
+      from class_members m join profiles p on p.id = m.student_id where m.class_id = ${classId} order by p.full_name`,
+    sql<{ student_id: string; skill: string; pct: number; n: number }[]>`
+      select student_id, skill, round(100.0 * sum(got) / nullif(sum(max), 0))::int as pct, count(*)::int as n
+      from (${scored}) x group by student_id, skill having sum(max) > 0`,
+  ]);
+  if (!students.length) return { error: "Сыныпта оқушы жоқ." };
+  const rows = students.slice(0, 60).map((s) => ({
+    mark: s.pct === null ? "жоқ" : `${mark(s.pct)} (${s.pct}%)`,
+    done: s.done,
+    skills: groupSkills(skills.filter((k) => k.student_id === s.id)).map(({ label, pct }) => ({ label, pct })),
+  }));
+  const r = await teacherAi(u.id, async () => (isMock() ? { data: mockLetters(rows) } : generateJson(LETTER_SYSTEM, letterUser(rows), LettersSchema)));
+  if ("error" in r) return r;
+  return { data: rows.map((_, i) => ({ name: students[i].full_name, text: r.data.letters[i] ?? "" })).filter((l) => l.text) };
+}
+
+// ---------- the school's shared bank ----------
+
+/** Puts an approved set into the shared bank, or takes it out. Only tasks are shared, never student data. */
+export async function shareSet(setId: string, on: boolean) {
+  const u = await requireRole("teacher");
+  await ownSet(u.id, setId);
+  await sql`update task_sets set shared = ${!!on} where id = ${setId} and status = 'approved' and parent_id is null`;
+  revalidatePath("/mugalim/bank", "layout");
+}
+
+/** «Пайдалы болды»: one mark per teacher, a second press takes it back. Not on one's own set. */
+export async function likeSet(setId: string) {
+  const u = await requireRole("teacher");
+  if (!uuid(setId)) return;
+  const del = await sql`delete from set_likes where set_id = ${setId} and teacher_id = ${u.id}`;
+  if (!del.count) await sql`insert into set_likes (set_id, teacher_id) select id, ${u.id} from task_sets where id = ${setId} and shared and teacher_id <> ${u.id} on conflict do nothing`;
+  revalidatePath("/mugalim/bank/ortaq");
+}
+
+/** A copy of a shared set (with its inclusive version) in the teacher's own bank, as a draft to adapt. */
+export async function copySet(setId: string) {
+  const u = await requireRole("teacher");
+  if (!uuid(setId)) return;
+  const id = await sql.begin(async (tx) => {
+    const [src] = await tx<{ id: string }[]>`select id from task_sets where id = ${setId} and shared`;
+    if (!src) return null;
+    const clone = async (from: string, parent: string | null) => {
+      const [n] = await tx`insert into task_sets (teacher_id, method_id, work_id, title, material_text, grade, objective, level, status, ai_generated, ai_note, kind, inclusive, parent_id)
+        select ${u.id}, method_id, work_id, title, material_text, grade, objective, level, 'draft', ai_generated, 'Ортақ банктен көшірілді: тексеріп, бекітіңіз.', kind, inclusive, ${parent}
+        from task_sets where id = ${from} returning id`;
+      await tx`insert into tasks (set_id, position, type, prompt, options, answer_key, criteria, points, source_ref)
+        select ${n.id}, position, type, prompt, options, answer_key, criteria, points, source_ref from tasks where set_id = ${from}`;
+      return n.id as string;
+    };
+    const main = await clone(src.id, null);
+    for (const c of await tx<{ id: string }[]>`select id from task_sets where parent_id = ${src.id}`) await clone(c.id, main);
+    return main;
+  });
+  if (!id) redirect("/mugalim/bank/ortaq");
+  revalidatePath("/mugalim/bank", "layout");
+  redirect(`/mugalim/bank/${id}`);
+}
+
+// ---------- class game: рулар, сыйлық сөресі, оқушы сұрақтары; list import ----------
+
+/** Deals the class into four teams at random, evenly. Pressing again deals anew. */
+export async function makeClans(classId: string) {
+  const u = await requireRole("teacher");
+  await ownClass(u.id, classId);
+  const ids = (await sql<{ student_id: string }[]>`select student_id from class_members where class_id = ${classId}`).map((r) => r.student_id);
+  const dealt = dealClans(ids, () => randomInt(1_000_000) / 1_000_000);
+  await sql.begin(async (tx) => {
+    for (const [id, clan] of dealt) await tx`update class_members set clan = ${clan} where class_id = ${classId} and student_id = ${id}`;
+  });
+  revalidatePath("/mugalim/oiyn");
+  revalidatePath("/oqushy", "layout");
+}
+
+export async function addReward(classId: string, f: FormData) {
+  const u = await requireRole("teacher");
+  await ownClass(u.id, classId);
+  const title = str(f, "title").slice(0, 80);
+  const cost = Math.round(Number(f.get("cost")));
+  if (title.length < 2 || !(cost >= 1 && cost <= 5000)) redirect(`/mugalim/oiyn?c=${classId}&err=${encodeURIComponent("Сыйлық атауы мен құнын (1–5000 ұпай) жазыңыз.")}`);
+  await sql`insert into class_rewards (class_id, title, cost) values (${classId}, ${title}, ${cost})`;
+  revalidatePath("/mugalim/oiyn");
+  revalidatePath("/oqushy", "layout");
+  redirect(`/mugalim/oiyn?c=${classId}&ok=reward`);
+}
+
+export async function deleteReward(rewardId: string) {
+  const u = await requireRole("teacher");
+  if (!uuid(rewardId)) return;
+  await sql`delete from class_rewards r using classes c where r.id = ${rewardId} and c.id = r.class_id and c.teacher_id = ${u.id}`;
+  revalidatePath("/mugalim/oiyn");
+  revalidatePath("/oqushy", "layout");
+}
+
+/** The teacher handed the reward over. */
+export async function giveReward(claimId: string) {
+  const u = await requireRole("teacher");
+  if (!uuid(claimId)) return;
+  await sql`update reward_claims rc set status = 'given' from class_rewards r join classes c on c.id = r.class_id
+    where rc.id = ${claimId} and r.id = rc.reward_id and c.teacher_id = ${u.id}`;
+  revalidatePath("/mugalim/oiyn");
+  revalidatePath("/oqushy", "layout");
+}
+
+/** Approve or reject a student's quiz question; an approved one pays its author 5 points, once. */
+export async function moderateQuestion(questionId: string, approve: boolean) {
+  const u = await requireRole("teacher");
+  if (!uuid(questionId)) return;
+  const [q] = await sql<{ author_id: string }[]>`update student_questions q set status = ${approve ? "approved" : "rejected"}
+    from classes c where q.id = ${questionId} and c.id = q.class_id and c.teacher_id = ${u.id} and q.status = 'pending' returning q.author_id`;
+  if (q && approve) await addPoints(q.author_id, 5, `sq-author:${questionId}`);
+  revalidatePath("/mugalim/oiyn");
+  revalidatePath("/oqushy", "layout");
+}
+
+export type ImportState = { error?: string; added?: { name: string; pin: string }[]; skipped?: string[]; text?: string } | undefined;
+
+/**
+ * Тізімді енгізу: names pasted from Excel become students of the class, each with a random PIN,
+ * shown once on a sheet to print and cut. Names already in the class are skipped.
+ */
+export async function importStudents(classId: string, _: ImportState, f: FormData): Promise<ImportState> {
+  const u = await requireRole("teacher");
+  await ownClass(u.id, classId);
+  const text = String(f.get("names") ?? "");
+  const names = parseNames(text);
+  if (!names.length) return { error: "Тізім бос. Excel-ден аты-жөні бағанын көшіріп қойыңыз: бір жолға бір оқушы.", text };
+  const have = new Set((await sql<{ n: string }[]>`select lower(p.full_name) as n from class_members m join profiles p on p.id = m.student_id where m.class_id = ${classId}`).map((r) => r.n));
+  const fresh = names.filter((n) => !have.has(n.toLowerCase()));
+  const added = fresh.map((name) => ({ name, pin: String(randomInt(1000, 10000)) }));
+  await sql.begin(async (tx) => {
+    for (const a of added) {
+      const [s] = await tx`insert into profiles (role, full_name, pin_hash) values ('student', ${a.name}, ${hashSecret(a.pin)}) returning id`;
+      await tx`insert into class_members (class_id, student_id) values (${classId}, ${s.id})`;
+    }
+  });
+  revalidatePath("/mugalim", "layout");
+  return { added, skipped: names.filter((n) => have.has(n.toLowerCase())) };
 }

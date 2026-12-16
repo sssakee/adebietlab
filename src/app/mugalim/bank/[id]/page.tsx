@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FileDown, Printer, Sparkles, Trash2, UsersRound } from "lucide-react";
+import { FileDown, Printer, School, Sparkles, Trash2, UsersRound } from "lucide-react";
+import { ReviewTool } from "@/components/GradeTools";
+import type { Review } from "@/lib/ai/schemas";
 import { requireRole } from "@/lib/auth";
+import { UndoBar } from "@/components/UndoBar";
 import { sql } from "@/lib/db";
 import { teacherClasses } from "@/lib/teacher";
 import { SET_KIND_LABEL, TASK_TYPE_LABEL, type SetKind } from "@/lib/ai/schemas";
 import type { DbTask } from "@/components/TaskFields";
-import { approveSet, assignSet, deleteSet, deleteTask, makeInclusive } from "../../actions";
+import { approveSet, assignSet, deleteSet, deleteTask, makeInclusive, shareSet } from "../../actions";
 import { AnswerKey } from "@/components/AnswerKey";
 import { letter } from "@/lib/task-sheet";
 import { EditTask } from "./EditTask";
@@ -20,7 +23,7 @@ export default async function SetPage({ params, searchParams }: PageProps<"/muga
   const { id } = await params;
   const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const [set] = await sql<{ id: string; title: string; method: string; grade: number; level: string; status: string; objective: string; material_text: string; ai_generated: boolean; ai_note: string; kind: SetKind; inclusive: boolean; parent_id: string | null; parent_title: string | null; assigned: boolean }[]>`
+  const [set] = await sql<{ id: string; title: string; method: string; grade: number; level: string; status: string; objective: string; material_text: string; ai_generated: boolean; ai_note: string; kind: SetKind; inclusive: boolean; parent_id: string | null; parent_title: string | null; assigned: boolean; shared: boolean; review: (Review & { at?: string }) | null }[]>`
     select ts.*, m.name as method, p.title as parent_title,
       exists (select 1 from assignments a join task_sets x on x.id = a.set_id where x.id = ts.id or x.parent_id = ts.id or x.id = ts.parent_id) as assigned
     from task_sets ts join methods m on m.id = ts.method_id left join task_sets p on p.id = ts.parent_id
@@ -70,6 +73,7 @@ export default async function SetPage({ params, searchParams }: PageProps<"/muga
       {tasks.length > 0 && <LessonPlanMaker setId={id} grade={set.grade} />}
       {sp.new && <p role="status" className="rounded-2xl bg-green-soft p-3 font-bold text-green-ink">✓ Инклюзивті нұсқа жасалды. Тексеріп, бекітіңіз.</p>}
       {sp.err && <p role="alert" className="rounded-2xl bg-red-soft p-3 font-bold text-red-ink">{String(sp.err)}</p>}
+      <UndoBar teacherId={u.id} tbl="tasks" setId={id} />
       {set.parent_id ? (
         <p className="card flex flex-wrap items-center gap-2 text-sm">
           <UsersRound className="size-5 shrink-0 text-primary" aria-hidden="true" />
@@ -97,6 +101,8 @@ export default async function SetPage({ params, searchParams }: PageProps<"/muga
           )}
         </section>
       )}
+
+      {tasks.length > 0 && <ReviewTool setId={id} kept={set.review} />}
 
       <ol className="flex flex-col gap-4">
         {tasks.map((t, i) => (
@@ -131,11 +137,20 @@ export default async function SetPage({ params, searchParams }: PageProps<"/muga
       ) : !set.parent_id && (
         <form action={assignSet.bind(null, id)} className="card grid items-end gap-4 md:grid-cols-4">
           <h2 className="text-xl font-bold md:col-span-4">Сыныпқа беру</h2>
+          <fieldset>
+            <legend className="label">Сынып (бірнешеуін таңдауға болады)</legend>
+            <div className="flex flex-wrap gap-2">
+              {classes.map((c, i) => (
+                <label key={c.id} className="chip min-h-11 cursor-pointer px-4">
+                  <input type="checkbox" name="class_id" value={c.id} defaultChecked={i === 0} className="sr-only" />
+                  {c.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div>
-            <label htmlFor="cl" className="label">Сынып</label>
-            <select id="cl" name="class_id" required className="field">
-              {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <label htmlFor="op" className="label">Ашылатын уақыты (қаласаңыз)</label>
+            <input id="op" name="opens_at" type="datetime-local" className="field" />
           </div>
           <div>
             <label htmlFor="due" className="label">Мерзімі</label>
@@ -157,6 +172,18 @@ export default async function SetPage({ params, searchParams }: PageProps<"/muga
                 : "Инклюзивті нұсқа бекітілмеген: белгіленген оқушылар да осы жинақты алады, бірақ тапсырмалар оларға ірі әріппен, бір-бірлеп ашылады."}
             </p>
           )}
+        </form>
+      )}
+
+      {!draft && !set.parent_id && (
+        <form action={shareSet.bind(null, id, !set.shared)} className="card flex flex-wrap items-center justify-between gap-4">
+          <div className="max-w-2xl">
+            <h2 className="flex items-center gap-2 text-xl font-bold"><School className="size-5 text-primary" aria-hidden="true" /> Мектептің ортақ банкі</h2>
+            <p className="mt-1 text-sm text-muted">
+              {set.shared ? "Жинақ ортақ банкте: әріптестеріңіз оны көріп, өз банкіне көшіре алады. Оқушы деректері бөлісілмейді." : "Әріптестеріңіз жинақты көріп, өз банкіне көшіріп алуы үшін ортақ банкке қойыңыз. Тек тапсырмалар бөлісіледі, оқушы деректері емес."}
+            </p>
+          </div>
+          <Submit className={set.shared ? "btn-ghost" : "btn-gold"}>{set.shared ? "Ортақ банктен алу" : "Ортақ банкке қою"}</Submit>
         </form>
       )}
 

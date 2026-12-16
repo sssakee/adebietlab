@@ -7,6 +7,8 @@ import { SoundToggle } from "./Sfx";
 import { MusicToggle } from "./Music";
 import { ThemeToggle } from "./ThemeToggle";
 import { Tour, TourButton, type TourStep } from "./Tour";
+import { Shortcuts } from "./Shortcuts";
+import { DensityToggle } from "./DensityToggle";
 
 export type NavItem = { href: string; label: string; short?: string; icon: React.ReactNode; exact?: boolean; sub?: { href: string; label: string }[] };
 
@@ -18,6 +20,7 @@ export function Shell({
   user,
   tour,
   floating,
+  compact,
   children,
 }: {
   nav: NavItem[];
@@ -27,10 +30,12 @@ export function Shell({
   tour: { key: string; steps: TourStep[] };
   /** Fixed-position extras (the chat). Outside the page wrapper: its entry animation would pin them to the page instead of the screen. */
   floating?: React.ReactNode;
+  /** Teacher only: the density switch is shown and the page follows it (undefined: no switch, roomy). */
+  compact?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className="mx-auto flex max-w-[1500px] flex-col gap-4 p-3 sm:gap-6 sm:p-6 lg:flex-row">
+    <div data-density={compact ? "compact" : undefined} className="mx-auto flex max-w-[1500px] flex-col gap-4 p-3 sm:gap-6 sm:p-6 lg:flex-row">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-2xl focus:bg-gold focus:px-5 focus:py-3 focus:font-bold focus:text-on-gold">
         Негізгі мазмұнға өту
       </a>
@@ -60,6 +65,7 @@ export function Shell({
           <div className="flex items-center gap-1 lg:justify-around [&_span]:sr-only">
             <TourButton storageKey={tour.key} />
             <SoundToggle />
+            {compact !== undefined && <DensityToggle compact={compact} />}
             <MusicToggle />
           </div>
           <div className="flex items-center gap-3 rounded-2xl lg:bg-soft lg:p-3">
@@ -81,8 +87,9 @@ export function Shell({
       <main id="main" className="min-w-0 flex-1 pb-24 lg:pb-0">
         <PageTransition>{children}</PageTransition>
       </main>
-      {floating}
+      <div className="print:hidden">{floating}</div>
       <Tour storageKey={tour.key} steps={tour.steps} />
+      <Shortcuts nav={nav.map(({ href, label }) => ({ href, label }))} />
       <nav aria-label="Негізгі мәзір" className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
           {nav.map((n) => (

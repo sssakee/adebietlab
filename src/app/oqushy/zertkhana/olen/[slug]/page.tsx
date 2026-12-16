@@ -19,7 +19,7 @@ export default async function OlenPage({ params }: PageProps<"/oqushy/zertkhana/
         <PoemLab slug={w.slug} lines={w.lab.poem.lines} />
         <div className="flex flex-col gap-6">
           <div className="card flex items-center gap-3">
-            <Mascot size={96} />
+            <Mascot size={96} mood="think" />
             <p className="rounded-2xl bg-soft p-4 text-sm font-medium">
               Буын санау оңай: сөздегі <b>дауысты дыбыстарды</b> сана. «Ақ ки-ім-ді» — 4 буын. <b>У</b> әрпі дауыссыздан кейін ғана буын болады: «су-ық».
             </p>

@@ -137,3 +137,91 @@ export type LessonPlan = z.infer<typeof LessonPlanSchema>;
 /** «Неге қате?»: why the key is right, for a student who missed a closed task. */
 export const MistakeSchema = z.object({ explanation: z.string().min(10).max(600) });
 export type Mistake = z.infer<typeof MistakeSchema>;
+
+// ---------- studio and lesson helpers ----------
+const line = (max: number) => z.string().min(5).max(max);
+
+export const PoemFeedbackSchema = z.object({ praise: line(500), imagery: line(700), advice: line(400) });
+export type PoemFeedback = z.infer<typeof PoemFeedbackSchema>;
+
+export const BloomSchema = z.object({
+  level: z.enum(["Есте сақтау", "Түсіну", "Қолдану", "Талдау", "Бағалау", "Жасау"]),
+  why: line(400),
+  better: line(300),
+});
+export type Bloom = z.infer<typeof BloomSchema>;
+
+export const HuntSchema = z
+  .object({ sentences: z.array(line(300)).min(5).max(8), wrong: z.array(z.number().int().min(0)).length(2), fixes: z.array(line(400)).length(2) })
+  .refine((h) => h.wrong[0] !== h.wrong[1] && h.wrong.every((i) => i < h.sentences.length), "wrong indexes out of range");
+export type Hunt = z.infer<typeof HuntSchema>;
+
+export const QuestionsSchema = z.object({ questions: z.array(line(300)).min(2).max(4) });
+export type Questions = z.infer<typeof QuestionsSchema>;
+
+export const MisconceptionsSchema = z.object({ items: z.array(line(500)).min(1).max(4) });
+export type Misconceptions = z.infer<typeof MisconceptionsSchema>;
+
+export const AdaptSchema = z.object({ text: z.string().min(40).max(1500) });
+export type Adapt = z.infer<typeof AdaptSchema>;
+
+export const CheckSchema = z.object({
+  questions: z
+    .array(z.object({ q: line(300), options: z.array(z.string().min(1).max(200)).length(4), answer: z.number().int().min(0).max(3) }))
+    .length(3),
+});
+export type Check = z.infer<typeof CheckSchema>;
+
+/** Text read off a photo or a PDF page. Empty when nothing could be read. */
+export const PageTextSchema = z.object({ text: z.string().max(30000) });
+export type PageText = z.infer<typeof PageTextSchema>;
+
+/** «Ойлан»: three hint steps, from a direction to half a model answer; never the answer itself. */
+export const ThinkSchema = z.object({ steps: z.array(z.string().min(10).max(400)).length(3) });
+export type Think = z.infer<typeof ThinkSchema>;
+
+/** «Өз мәтініңді талда»: figures of speech found in the student's own text, each with a verbatim quote. */
+export const FiguresSchema = z.object({
+  items: z.array(z.object({ quote: z.string().min(2).max(120), device: z.enum(["теңеу", "эпитет", "кейіптеу", "метафора", "әсірелеу", "шендестіру", "қайталау"]), why: z.string().min(5).max(300) })).max(6),
+  advice: z.string().min(5).max(400),
+});
+export type Figures = z.infer<typeof FiguresSchema>;
+
+/** «Кейіпкер күнделігі»: what fits the work, what contradicts it, one tip. */
+export const DiarySchema = z.object({ matches: z.array(z.string().min(5).max(300)).min(1).max(3), conflicts: z.array(z.string().min(5).max(300)).max(3), advice: z.string().min(5).max(400) });
+export type Diary = z.infer<typeof DiarySchema>;
+
+/** «Дәлел ізде»: how far the library summary backs a student's claim, with verbatim snippets. */
+export const EvidenceSchema = z.object({
+  verdict: z.enum(["supported", "partly", "unsupported"]),
+  evidence: z.array(z.object({ quote: z.string().min(5).max(300), why: z.string().min(5).max(300) })).max(3),
+  counter: z.array(z.string().min(5).max(300)).max(2),
+  next: z.string().min(5).max(400),
+});
+export type Evidence = z.infer<typeof EvidenceSchema>;
+
+/** Апталық рефлексия: praise in the student's own words and one small task for next week. */
+export const ReflectSchema = z.object({ praise: z.string().min(5).max(300), task: z.string().min(5).max(300), why: z.string().min(5).max(300) });
+export type Reflect = z.infer<typeof ReflectSchema>;
+
+/** The teacher's own criterion turned into descriptors whose points add up to the task's points. */
+export const rubricSchema = (points: number) =>
+  z.object({ descriptors: z.array(z.object({ text: z.string().min(3).max(200), points: z.number().int().min(1).max(10) })).min(1).max(5) })
+    .refine((r) => r.descriptors.reduce((s, d) => s + d.points, 0) === points, { message: `дескриптор балдарының қосындысы ${points} болуы керек` });
+export type RubricAi = { descriptors: { text: string; points: number }[] };
+
+/** Similar open answers in groups; one comment and score per group. */
+export const ClustersSchema = z.object({
+  groups: z.array(z.object({ label: z.string().min(2).max(120), members: z.array(z.number().int().min(0)).min(1), comment: z.string().min(5).max(500), score: z.number().int().min(0).max(100) })).min(1).max(6),
+});
+export type Clusters = z.infer<typeof ClustersSchema>;
+
+/** The AI's second look at a generated set: what to fix before giving it to a class. */
+export const ReviewSchema = z.object({
+  verdict: z.string().min(5).max(400),
+  items: z.array(z.object({ task: z.number().int().min(1).max(30), level: z.enum(["error", "warn"]), issue: z.string().min(5).max(400), fix: z.string().min(3).max(400) })).max(12),
+});
+export type Review = z.infer<typeof ReviewSchema>;
+
+export const LettersSchema = z.object({ letters: z.array(z.string().min(20).max(900)).min(1).max(60) });
+export type Letters = z.infer<typeof LettersSchema>;

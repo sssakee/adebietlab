@@ -74,7 +74,7 @@ export default async function MyYear() {
   return (
     <div className="flex flex-col gap-6">
       <section className="relative overflow-hidden rounded-[32px] hero-bg p-8 text-white sm:p-10">
-        <Mascot size={170} className="float absolute bottom-0 right-6 hidden sm:block" />
+        <Mascot size={170} mood="celebrate" className="float absolute bottom-0 right-6 hidden sm:block" />
         <p className="text-sm font-bold text-white/85">{u.full_name} · {lvl.name} зерттеуші</p>
         <h1 className="mt-2 max-w-xl text-4xl font-bold sm:text-5xl">
           <SplitText text={`Менің ${s.year} әдеби жылым`} />

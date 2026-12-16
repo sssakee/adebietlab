@@ -26,7 +26,7 @@ export function LevelUp({ userId, index, name }: { userId: string; index: number
         {Array.from({ length: 12 }, (_, i) => (
           <span key={i} className="level-spark absolute left-1/2 top-1/3 size-3 rounded-sm bg-gold" style={{ "--a": `${i * 30}deg`, "--i": i } as React.CSSProperties} aria-hidden="true" />
         ))}
-        <Mascot size={150} className="level-wings relative mx-auto" />
+        <Mascot size={150} mood="celebrate" className="level-wings relative mx-auto" />
         <p className="mt-4 text-sm font-bold text-white/85">Жаңа деңгей!</p>
         <h2 id="lvl-up" className="mt-1 text-4xl font-bold text-gold">{name}</h2>
         <p className="mt-3 font-medium text-white/90">Сен енді «{name}» зерттеушісің. Қанатың қатайды — алда жаңа биік.</p>

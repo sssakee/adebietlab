@@ -5,7 +5,7 @@ import { sfx } from "./Sfx";
 export type Msg = { role: "user" | "assistant"; content: string };
 
 /** One conversation with /api/chat; the answer streams in. path tells the server what the student is looking at. */
-export function useChat(path: string, onAnswer?: () => void) {
+export function useChat(path: string, onAnswer?: (answer: string) => void) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,7 +42,7 @@ export function useChat(path: string, onAnswer?: () => void) {
         acc += dec.decode(value, { stream: true });
         setMsgs([...next, { role: "assistant", content: acc }]);
       }
-      onAnswer?.();
+      onAnswer?.(acc);
       sfx.step();
     } catch {
       setMsgs(next.slice(0, -1));

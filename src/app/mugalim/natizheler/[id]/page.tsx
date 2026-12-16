@@ -8,11 +8,13 @@ import { saveGrades, suggestScores } from "../../actions";
 import { Submit } from "@/components/Submit";
 import { AnswerKey } from "@/components/AnswerKey";
 import { CommentBank } from "@/components/CommentBank";
+import { DefenseTool } from "@/components/TeacherAi";
 import { answerText } from "@/lib/task-sheet";
+import { VoiceNote } from "@/components/VoiceNote";
 
 export const metadata = { title: "Бағалау" };
 
-type Sub = { id: string; full_name: string; title: string; class_id: string; assignment_id: string; set_id: string; answers: Record<string, unknown>; auto_scores: Record<string, number>; teacher_scores: Record<string, number>; ai_suggestions: Record<string, { suggested_score: number; feedback: string }>; feedback: string; used_ai_hint: boolean; status: string; ai_graded: boolean };
+type Sub = { id: string; full_name: string; title: string; class_id: string; assignment_id: string; set_id: string; answers: Record<string, unknown>; auto_scores: Record<string, number>; teacher_scores: Record<string, number>; ai_suggestions: Record<string, { suggested_score: number; feedback: string }>; feedback: string; used_ai_hint: boolean; status: string; ai_graded: boolean; revisions: Record<string, { before: unknown; before_score: number }> };
 
 export default async function Grade({ params, searchParams }: PageProps<"/mugalim/natizheler/[id]">) {
   const u = await requireRole("teacher");
@@ -27,6 +29,7 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
   if (!s) notFound();
   const tasks = await sql<DbTask[]>`select id, type, prompt, options, answer_key, criteria, points, source_ref from tasks where set_id = ${s.set_id} order by position`;
   const open = tasks.filter((t) => t.type === "open");
+  const [voice] = await sql<{ created_at: Date }[]>`select created_at from submission_audio where submission_id = ${id}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -78,6 +81,12 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
               <h2 className="mt-1 text-lg font-bold">{t.prompt}</h2>
               <AnswerKey t={t} answer={false} />
               <blockquote className="mt-3 whitespace-pre-wrap rounded-2xl bg-soft p-4">{String(s.answers[t.id] ?? "—")}</blockquote>
+              {s.revisions?.[t.id] && (
+                <details className="mt-2 text-sm">
+                  <summary className="cursor-pointer font-bold text-muted">Оқушы ЖИ пікірінен кейін жақсартты · бұрынғы балы {s.revisions[t.id].before_score}</summary>
+                  <blockquote className="mt-2 whitespace-pre-wrap rounded-2xl bg-soft p-3 text-muted">{String(s.revisions[t.id].before || "—")}</blockquote>
+                </details>
+              )}
               {ai && (
                 <div className="mt-3 rounded-2xl border-2 border-violet-soft p-4 text-sm">
                   <p className="font-bold text-violet">ЖИ бағасы: {ai.suggested_score} / {t.points} балл</p>
@@ -102,6 +111,8 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
           </div>
         </section>
       </form>
+      <VoiceNote subId={id} stamp={voice ? voice.created_at.toISOString() : null} />
+      {open.length > 0 && <DefenseTool subId={id} />}
     </div>
   );
 }

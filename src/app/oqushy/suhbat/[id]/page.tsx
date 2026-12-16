@@ -6,6 +6,7 @@ import { getWork } from "@/lib/queries";
 import { findSpeaker, STARTERS } from "@/lib/personas";
 import { Interview } from "@/components/Interview";
 import { SplitText } from "@/components/SplitText";
+import { ttsReady } from "@/lib/tts";
 
 export async function generateMetadata({ params }: PageProps<"/oqushy/suhbat/[id]">) {
   const s = findSpeaker((await params).id);
@@ -32,7 +33,7 @@ export default async function Talk({ params }: PageProps<"/oqushy/suhbat/[id]">)
         </div>
       </header>
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <Interview name={s.name} starters={s.formal ? STARTERS.formal : STARTERS.plain} />
+        <Interview name={s.name} speaker={s.id} voice={ttsReady()} starters={s.formal ? STARTERS.formal : STARTERS.plain} />
         <aside className="card h-fit" aria-labelledby="based">
           <h2 id="based" className="mb-3 text-lg font-bold">Жауаптар неге сүйенеді</h2>
           <p className="text-sm text-muted">Шығарманың қысқаша мазмұны мен кейіпкер сипаттамасына. Толық мәтінді кітаптан оқы.</p>

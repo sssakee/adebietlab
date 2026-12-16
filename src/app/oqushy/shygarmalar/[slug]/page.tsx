@@ -1,7 +1,11 @@
 import Link from "next/link";
+import { WorkLevels } from "@/components/WorkLevels";
+import { WorkAudio } from "@/components/WorkAudio";
+import { ttsReady } from "@/lib/tts";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, Info, MessagesSquare, PenLine } from "lucide-react";
 import { requireRole } from "@/lib/auth";
+import { sql } from "@/lib/db";
 import { getWork, workProgress, workSteps } from "@/lib/queries";
 import { genreTone } from "@/lib/genre";
 import { ToolLinks } from "@/components/ToolLinks";
@@ -11,6 +15,7 @@ import { glossParts } from "@/lib/glossary";
 import { ABAI, SPEAKERS } from "@/lib/personas";
 import { CHARACTERS } from "@/lib/characters";
 import { WorkCover } from "@/components/WorkCover";
+import { PoemPage } from "@/components/PoemPage";
 
 export async function generateMetadata({ params }: PageProps<"/oqushy/shygarmalar/[slug]">) {
   const w = await getWork((await params).slug);
@@ -26,6 +31,13 @@ export default async function WorkPage({ params }: PageProps<"/oqushy/shygarmala
   const steps = workSteps(w.lab);
   const glossed = [w.summary, w.text].some((t) => t && glossParts(t).some((p) => typeof p !== "string"));
   const talk = ABAI.works.includes(w.slug) ? ABAI : SPEAKERS.find((s) => s.works[0] === w.slug);
+  // «Ұқсас шығармалар»: same author first, then same genre, then a shared grade. Rules, not the AI.
+  const similar = await sql<{ slug: string; title: string; author: string; genre: string; why: string }[]>`
+    select slug, title, author, genre,
+      case when author = ${w.author} then 'Сол автордың' when genre = ${w.genre} then 'Жанры бір' else 'Сол сыныпта оқылады' end as why
+    from works where slug <> ${w.slug} and (author = ${w.author} or genre = ${w.genre} or grades && ${w.grades}::int[])
+    order by (author = ${w.author}) desc, (genre = ${w.genre}) desc, cardinality(array(select unnest(grades) intersect select unnest(${w.grades}::int[]))) desc, title
+    limit 3`;
   const tools = (["olen", "char_map", "egerde", "zheli"] as const).filter((t) => ({ olen: w.lab.poem, char_map: w.lab.characters, egerde: w.lab.egerde, zheli: w.lab.timeline })[t]);
 
   return (
@@ -62,6 +74,8 @@ export default async function WorkPage({ params }: PageProps<"/oqushy/shygarmala
                 <Glossed text={w.summary} />
               </p>
             )}
+            {w.summary.length >= 80 && ttsReady() && <WorkAudio slug={w.slug} />}
+            {w.summary.length >= 80 && <WorkLevels slug={w.slug} />}
             {glossed && (
               <p className="mt-3 text-sm text-muted">
                 Астын нүктемен сызған сөзді бас: түсіндірмесі шығады, оны <Link href="/oqushy/sozdik" className="font-bold text-primary underline">сөздігіңе</Link> қосуға болады.
@@ -73,9 +87,13 @@ export default async function WorkPage({ params }: PageProps<"/oqushy/shygarmala
             <h2 id="text" className="mb-3 text-xl font-bold">Мәтін</h2>
             {w.text ? (
               <>
-                <p className="whitespace-pre-line text-lg leading-relaxed">
-                  <Glossed text={w.text} />
-                </p>
+                {/өлең|толғау|поэма|жыр/i.test(w.genre) ? (
+                  <PoemPage text={w.text} />
+                ) : (
+                  <p className="whitespace-pre-line text-lg leading-relaxed">
+                    <Glossed text={w.text} />
+                  </p>
+                )}
                 {w.text_source && <p className="mt-4 text-sm text-muted">Дереккөзі: {w.text_source}</p>}
               </>
             ) : (
@@ -125,6 +143,24 @@ export default async function WorkPage({ params }: PageProps<"/oqushy/shygarmala
                 <span className="block text-sm font-medium text-muted">Соңын өзгерт не кейіпкерге хат жаз</span>
               </span>
             </Link>
+          )}
+          {similar.length > 0 && (
+            <nav className="mt-5 border-t-2 border-line pt-4" aria-labelledby="similar">
+              <h3 id="similar" className="mb-2 font-bold">Осыны ұнатсаң, оқып көр</h3>
+              <ul className="flex flex-col gap-2">
+                {similar.map((x) => (
+                  <li key={x.slug}>
+                    <Link href={`/oqushy/shygarmalar/${x.slug}`} data-nav="forward" className="flex items-center gap-3 rounded-2xl p-2 hover:bg-soft">
+                      <WorkCover slug={x.slug} genre={x.genre} className="size-12 shrink-0 rounded-xl" />
+                      <span className="min-w-0">
+                        <span className="block truncate font-bold">«{x.title}»</span>
+                        <span className="block text-xs text-muted">{x.why} · {x.author}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
           )}
         </aside>
       </div>

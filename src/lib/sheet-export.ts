@@ -13,7 +13,9 @@ export type Block =
   | { t: "task"; text: string }
   | { t: "lines"; n: number }
   | { t: "table"; head: string[]; rows: string[][]; widths: number[] }
-  | { t: "break" };
+  | { t: "break" }
+  /** «Сабақтан кейінгі парақ»: a QR code to the assignment, the student scans it and answers online. */
+  | { t: "qr"; svg: string; url: string };
 
 const p = (...runs: (Run | string)[]): Block => ({ t: "p", runs: runs.map((r) => (typeof r === "string" ? { text: r } : r)) });
 const b = (text: string): Run => ({ text, bold: true });
@@ -123,6 +125,7 @@ export function sheetHtml(title: string, blocks: Block[]): string {
       if (x.t === "p") return `<p${x.small ? ' class="s"' : ""}>${runsHtml(x.runs)}</p>`;
       if (x.t === "lines") return `<div class="lines" style="height:${x.n * 9}mm"></div>`;
       if (x.t === "break") return `<div class="brk"></div>`;
+      if (x.t === "qr") return `<div class="qr">${x.svg}<p class="s">Телефонмен сканерле де, жауабыңды сайтта жібер</p></div>`;
       const head = x.head.some(Boolean) ? `<thead><tr>${x.head.map((h, i) => `<th style="width:${x.widths[i]}%">${esc(h)}</th>`).join("")}</tr></thead>` : "";
       return `<table${x.head.some(Boolean) ? "" : ' class="plain"'}>${head}<tbody>${x.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
     })
@@ -140,6 +143,7 @@ th,td{border:1px solid #000;padding:1.5mm 2mm;text-align:left;vertical-align:top
 th{background:#eee}table.plain td{border:0;padding:1mm 2mm}
 td:last-child:not(:first-child){text-align:center}table.plain td:last-child{text-align:left}
 .brk{break-after:page;height:0}@media screen{.brk{border-top:2px dashed #999;margin:10mm 0}}
+.qr{float:right;width:34mm;margin:0 0 3mm 4mm;text-align:center}.qr svg{width:30mm;height:30mm}.qr p{margin:0;font-size:8pt;line-height:1.2}
 .lines{background:repeating-linear-gradient(transparent 0 8.6mm,#999 8.6mm 9mm);margin:2mm 0}
 .bar{position:sticky;top:0;display:flex;gap:8px;justify-content:center;padding:10px;background:#f4f7ff;border-bottom:1px solid #d3e0fa;font:600 14px system-ui,sans-serif}
 .bar button{font:inherit;padding:10px 18px;border-radius:999px;border:0;background:#0f5cf2;color:#fff;cursor:pointer}
@@ -176,6 +180,7 @@ function documentXml(blocks: Block[]) {
       if (x.t === "p") return para(x.runs, { size: x.small ? 21 : 24 });
       if (x.t === "lines") return Array.from({ length: x.n }, () => para([{ text: "_".repeat(78) }], { before: 120 })).join("");
       if (x.t === "break") return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+      if (x.t === "qr") return para([{ text: `Жауапты сайтта жібер: ${x.url}` }], { size: 21 });
       return tableXml(x);
     })
     .join("");

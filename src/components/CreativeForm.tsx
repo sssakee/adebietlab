@@ -4,6 +4,7 @@ import { LoaderCircle, Sparkles } from "lucide-react";
 import { creativeFeedback, saveCreative } from "@/app/oqushy/actions";
 import { MIN_WORDS, words, type CreativeKind } from "@/lib/creative";
 import { MicButton } from "./MicButton";
+import { StyleHints } from "./StyleHints";
 import { Submit } from "./Submit";
 
 /** One creative task: the text (kept in state, so a failed save loses nothing) and the AI-comment request. */
@@ -38,6 +39,7 @@ export function CreativeForm({ slug, kind, cast, saved, canAsk }: { slug: string
         <div>
           <label htmlFor={id} className="label">{kind === "hat" ? "Хатың" : "Сенің нұсқаң"}</label>
           <textarea id={id} name="text" value={text} onChange={(e) => setText(e.target.value)} rows={10} maxLength={6000} className="field" placeholder={kind === "hat" ? "Сәлем, …" : "Сол кезде…"} />
+          <StyleHints target={id} />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <MicButton target={id} />

@@ -51,7 +51,7 @@ export default async function LoginPage() {
             </a>
           </div>
         </div>
-        <Mascot size={170} priority className="float absolute -bottom-2 right-4 hidden sm:block" />
+        <Mascot size={170} priority mood="wonder" className="float absolute -bottom-2 right-4 hidden sm:block" />
         <Ornament className="absolute inset-x-0 bottom-0" />
       </section>
       <div className="grid gap-6 md:grid-cols-2">

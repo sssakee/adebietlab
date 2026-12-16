@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Flame, KeyRound, Search, Sparkles, Star, Waypoints } from "lucide-react";
+import { ArrowRight, AudioLines, Flame, GitBranch, KeyRound, Search, Sparkles, Star, Waypoints } from "lucide-react";
 import { ToolGrid } from "@/components/ToolGrid";
 import { requireRole } from "@/lib/auth";
 import { LEVELS, levelFor } from "@/lib/grading";
@@ -10,25 +10,46 @@ import { Ornament } from "@/components/Ornament";
 import { Ring } from "@/components/Ring";
 import { Quote } from "@/components/Quote";
 import { ReadingPlan } from "@/components/ReadingPlan";
+import { GoalPicker } from "@/components/GoalPicker";
+import { isGoal } from "@/lib/goals";
+import { ClanBoard, ClassBoard, RewardShelf, WeekMissions } from "@/components/StudentBoard";
 
 export const metadata = { title: "Басты бет" };
 
 export default async function StudentHome() {
   const u = await requireRole("student");
-  const [found, days, today, list, [map], [riddle]] = await Promise.all([
+  const [found, days, today, list, [map], [riddle], [prof]] = await Promise.all([
     discoveries(u.id),
     streak(u.id),
     todayCount(u.id),
     studentAssignments(u.id, u.class_id),
-    sql<{ title: string; slug: string; found: number; total: number }[]>`
-      select w.title, w.slug, (l.result->>'found')::int as found, (l.result->>'total')::int as total
+    // «Жалғаса берсін»: the most recent lab work left unfinished, whatever the tool.
+    sql<{ title: string; slug: string; kind: "char_map" | "zheli" | "olen"; found: number; total: number }[]>`
+      select w.title, w.slug, l.kind,
+        coalesce((l.result->>'found')::int, (l.result->>'orderOk')::int, ((l.result->>'meter_ok')::boolean)::int + ((l.result->>'rhyme_ok')::boolean)::int, 0) as found,
+        coalesce((l.result->>'total')::int, 2) as total
       from lab_works l join works w on w.id = l.work_id
-      where l.student_id = ${u.id} and l.kind = 'char_map' order by l.updated_at desc limit 1`,
+      where l.student_id = ${u.id} and (
+        (l.kind = 'char_map' and l.result->>'found' <> l.result->>'total')
+        or (l.kind = 'zheli' and (l.result->>'orderOk' <> l.result->>'total' or l.result->>'elementsOk' <> l.result->>'total'))
+        or (l.kind = 'olen' and not ((l.result->>'meter_ok')::boolean and (l.result->>'rhyme_ok')::boolean)))
+      order by l.updated_at desc limit 1`,
     sql<{ best: number }[]>`select best from quiz_results where student_id = ${u.id} and quiz = 'zhumbaq:' || current_date::text`,
+    sql<{ goal: string | null }[]>`select goal from profiles where id = ${u.id}`,
   ]);
+  const goal = isGoal(prof?.goal) ? prof.goal : null;
   const lvl = levelFor(u.points);
+  const TOOLS = {
+    char_map: { name: "Кейіпкер картасы", unit: "Табылған байланыс", path: "karta", icon: Waypoints, soft: "bg-violet-soft text-violet" },
+    zheli: { name: "Оқиға желісі", unit: "Орнында тұрған оқиға", path: "zheli", icon: GitBranch, soft: "bg-green-soft text-green-ink" },
+    olen: { name: "Өлең өлшегіш", unit: "Дұрыс жауап", path: "olen", icon: AudioLines, soft: "bg-accent-soft text-primary-dark" },
+  };
+  const tool = TOOLS[map?.kind ?? "char_map"];
   const next = list.find((a) => a.status === "new");
 
+  // Қырантай reads the day: asleep late at night, celebrating a met goal, waiting while nothing is done yet.
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Almaty" }).format(new Date()));
+  const mood = hour >= 22 || hour < 6 ? "sleep" : today >= DAILY_GOAL ? "celebrate" : today > 0 ? "joy" : "wait";
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_330px]">
       <div className="flex min-w-0 flex-col gap-6">
@@ -66,27 +87,27 @@ export default async function StudentHome() {
               Зертханаға кіру <ArrowRight className="size-5" aria-hidden="true" />
             </Link>
           </div>
-          <Mascot size={190} priority className="float absolute bottom-3 right-6 hidden drop-shadow-xl sm:block lg:right-16" />
+          <Mascot size={190} priority mood={mood} className="float absolute bottom-3 right-6 hidden drop-shadow-xl sm:block lg:right-16" />
           <Ornament className="absolute inset-x-0 bottom-0 bg-navy-deep" />
         </section>
 
         <section aria-labelledby="cont">
           <h2 id="cont" className="mb-4 text-2xl font-bold">Зертханалық жұмысты жалғастыру</h2>
           <div className="card flex flex-col gap-5 sm:flex-row sm:items-center">
-            <span className="grid size-28 shrink-0 place-items-center rounded-3xl bg-violet-soft text-violet" aria-hidden="true">
-              <Waypoints className="size-14" strokeWidth={1.6} />
+            <span className={`grid size-28 shrink-0 place-items-center rounded-3xl ${tool.soft}`} aria-hidden="true">
+              <tool.icon className="size-14" strokeWidth={1.6} />
             </span>
             <div className="min-w-0 flex-1">
-              <span className="tag bg-violet-soft text-violet">Кейіпкер картасы</span>
-              <p className="mt-2 text-xl font-bold">{map ? `«${map.title}»` : "«Қозы Көрпеш – Баян сұлу» жыры"}</p>
+              <span className={`tag ${tool.soft}`}>{tool.name}</span>
+              <p className="mt-2 text-xl font-bold">{map ? `«${map.title}» шығармасында қалдың` : "«Қозы Көрпеш – Баян сұлу» жыры"}</p>
               <p className="mt-1 text-sm font-medium text-muted">
-                {map ? `Табылған байланыс: ${map.found} / ${map.total}` : "Әлі басталмады — кейіпкерлерді байланыстырып көр"}
+                {map ? `${tool.unit}: ${map.found} / ${map.total}` : "Әлі басталмады — кейіпкерлерді байланыстырып көр"}
               </p>
-              <div className="mt-3 h-2.5 rounded-full bg-accent-soft" role="progressbar" aria-label="Табылған байланыстар" aria-valuemin={0} aria-valuemax={map?.total ?? 6} aria-valuenow={map?.found ?? 0}>
+              <div className="mt-3 h-2.5 rounded-full bg-accent-soft" role="progressbar" aria-label={tool.unit} aria-valuemin={0} aria-valuemax={map?.total ?? 6} aria-valuenow={map?.found ?? 0}>
                 <div className="h-full rounded-full bg-primary" style={{ width: `${map ? (100 * map.found) / map.total : 0}%` }} />
               </div>
             </div>
-            <Link href={`/oqushy/zertkhana/karta/${map?.slug ?? "kozy-korpesh"}`} className="btn-primary h-14 px-8">
+            <Link href={`/oqushy/zertkhana/${tool.path}/${map?.slug ?? "kozy-korpesh"}`} className="btn-primary h-14 px-8">
               {map ? "Жалғастыру" : "Бастау"}
             </Link>
           </div>
@@ -103,6 +124,7 @@ export default async function StudentHome() {
       </div>
 
       <div className="flex flex-col gap-6">
+        <ClassBoard classId={u.class_id} />
         <Link href="/oqushy/zhumbaq" data-nav="forward" className="card group flex items-center gap-4 bg-violet-soft" aria-labelledby="riddle">
           <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-violet text-on-color tile" aria-hidden="true">
             <KeyRound className="size-7" />
@@ -115,6 +137,11 @@ export default async function StudentHome() {
           </span>
           <ArrowRight className="size-5 shrink-0 text-violet" aria-hidden="true" />
         </Link>
+
+        {!goal && <GoalPicker goal={null} />}
+        <WeekMissions studentId={u.id} goal={goal} />
+        <ClanBoard classId={u.class_id} studentId={u.id} />
+        <RewardShelf classId={u.class_id} studentId={u.id} />
 
         <section className="card" aria-labelledby="today">
           <h2 id="today" className="mb-4 text-xl font-bold">Бүгінгі зерттеу</h2>

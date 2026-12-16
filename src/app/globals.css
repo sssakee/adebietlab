@@ -48,6 +48,10 @@
   --color-accent-soft: #dde8ff;
   --color-sunk: #d3e1ff;
   --color-violet-faint: #f4efff;
+  /* avatar: skin and hair, the same in both themes */
+  --color-skin: #f2c9a0;
+  --color-skin-shade: #dba67a;
+  --color-hair: #2e2018;
   --color-on-color: #ffffff;
   --color-on-gold: #0b1f4d;
   --color-muted-line: #94a6c9;
@@ -60,15 +64,22 @@
   --color-blob-a: #5b2ee0;
   --color-blob-b: #a3168a;
   --color-blob-c: #13309c;
+  /* «Дала»: the steppe beside the sky blue and sun gold — wormwood green and felt beige (poem pages, tale stamps) */
+  --color-zhusan: #6f8f5e;
+  --color-zhusan-ink: #46653a;
+  --color-zhusan-soft: #e3ecd9;
+  --color-kiiz: #f6eedd;
+  --color-kiiz-line: #e2d3b4;
   --radius-card: 24px;
 }
 
 /* Dark mode: the device setting, unless the user picked one with ThemeToggle (data-theme is set before paint in the root layout).
    Every text/background pair here is ≥ 4.5:1. */
 :root[data-theme="dark"] {
+  /* Accents about 13% less saturated than in light mode: full-strength colour glows on a dark page and tires the eye. */
   color-scheme: dark;
-  --color-primary: #4d8dff;
-  --color-primary-dark: #8ab6ff;
+  --color-primary: #5990f3;
+  --color-primary-dark: #92b8f7;
   --color-bg: #0a1226;
   --color-surface: #121d3a;
   --color-soft: #18264a;
@@ -78,29 +89,47 @@
   --color-line: #2a3b66;
   --color-ink: #eaf0ff;
   --color-muted: #a9b6d6;
-  --color-gold: #ffc21a;
-  --color-gold-2: #ffa31a;
+  --color-gold: #f0bb29;
+  --color-gold-2: #f0a029;
   --color-gold-soft: #3a2e08;
-  --color-red: #ff5a36;
-  --color-red-ink: #ff8a6e;
+  --color-red: #f26243;
+  --color-red-ink: #f69077;
   --color-red-soft: #421910;
-  --color-green: #1fd184;
-  --color-green-ink: #3ee39a;
+  --color-green: #2bc582;
+  --color-green-ink: #49d899;
   --color-green-soft: #0d3a2a;
-  --color-violet: #a98bff;
+  --color-violet: #ad93f7;
   --color-violet-soft: #2b1f5a;
-  --color-magenta: #ff5fd2;
-  --color-navy: #1d3bb0;
-  --color-navy-deep: #142a85;
+  --color-magenta: #f569cd;
+  --color-navy: #2741a6;
+  --color-navy-deep: #1b2e7e;
   --color-on-color: #0a1226;
   --color-muted-line: #6f80a6;
   --color-node-line: #34497e;
-  --color-primary-edge: #2a55b8;
-  --color-gold-edge: #b07400;
-  --color-hero: #1b3fae;
-  --color-blob-a: #4a22c4;
-  --color-blob-b: #8a1475;
-  --color-blob-c: #10257a;
+  --color-primary-edge: #3359af;
+  --color-gold-edge: #a5700b;
+  --color-hero: #2544a4;
+  --color-blob-a: #4f2db9;
+  --color-blob-b: #821c70;
+  --color-blob-c: #172973;
+  --color-zhusan: #8fae7b;
+  --color-zhusan-ink: #a9c793;
+  --color-zhusan-soft: #1b2a17;
+  --color-kiiz: #221d14;
+  --color-kiiz-line: #3d3424;
+}
+
+/* Density: one switch. Students get roomy cards; a teacher can pick the compact view for long tables. */
+:root {
+  --card-pad: 1.5rem;
+}
+[data-density="compact"] {
+  --card-pad: 1rem;
+  --radius-card: 18px;
+}
+[data-density="compact"] td,
+[data-density="compact"] th {
+  padding-block: 0.35rem;
 }
 
 @layer base {
@@ -139,9 +168,18 @@
    soft blurred shadows. Pressing pushes the thing down onto its edge. No blur anywhere: it is
    the costliest thing to paint on a cheap phone. */
 @utility card {
-  @apply rounded-[var(--radius-card)] bg-surface p-6;
+  @apply rounded-[var(--radius-card)] bg-surface;
+  padding: var(--card-pad);
   border: 2px solid var(--color-line);
   box-shadow: 0 4px 0 var(--color-line);
+}
+/* A poem as a book page: one narrow column, a reading serif that has every Kazakh letter, line numbers in the margin. */
+@utility book-page {
+  font-family: "PT Serif", "Noto Serif", "Times New Roman", serif;
+  font-size: 1.15rem;
+  line-height: 1.75;
+  max-width: 34rem;
+  margin-inline: auto;
 }
 @utility hero-bg {
   background: var(--color-hero);
@@ -305,6 +343,20 @@
 @keyframes float {
   50% { translate: 0 -8px; }
 }
+/* Қырантайдың көңіл-күйі */
+@keyframes mood-joy { 0%, 100% { translate: 0 0; } 30% { translate: 0 -12px; } 45% { translate: 0 0; } 60% { translate: 0 -6px; } 75% { translate: 0 0; } }
+@keyframes envelope-flap { from { scale: 1 -1; } }
+@keyframes envelope-fly { to { opacity: 0; translate: 60px -50px; rotate: -18deg; scale: 0.4; } }
+@keyframes envelope-reader { from { opacity: 0; scale: 0.6; } }
+@keyframes mood-think { 0%, 100% { rotate: 0deg; } 50% { rotate: -6deg; } }
+@keyframes mood-wonder { 0%, 100% { scale: 1; } 12% { scale: 1.08; } 24% { scale: 0.98; } 36% { scale: 1; } }
+@keyframes mood-sad { 0%, 100% { translate: 0 4px; rotate: 3deg; } 50% { translate: 0 6px; rotate: 4deg; } }
+@keyframes mood-sleep { 0%, 100% { scale: 1; } 50% { scale: 1.025 0.985; } }
+@keyframes mood-support { 0%, 100% { rotate: 0deg; } 20% { rotate: 5deg; } 40% { rotate: -3deg; } 55% { rotate: 0deg; } }
+@keyframes mood-celebrate { 0%, 100% { translate: 0 0; rotate: 0deg; } 25% { translate: 0 -16px; rotate: -8deg; } 50% { translate: 0 0; rotate: 0deg; } 75% { translate: 0 -10px; rotate: 8deg; } }
+@keyframes mood-wait { 0%, 100% { rotate: -3deg; } 50% { rotate: 3deg; } }
+@keyframes dim { 50% { opacity: 0.45; } }
+@keyframes bubble { 0%, 100% { translate: 0 0; scale: 1; } 50% { translate: 0 -4px; scale: 1.06; } }
 @keyframes hop {
   from { opacity: 0.15; translate: 0 0.45em; rotate: 4deg; }
 }
@@ -366,6 +418,20 @@
   .float {
     animation: float 4.5s ease-in-out infinite;
   }
+  .mood-joy { animation: mood-joy 2.4s var(--out) infinite; }
+  .mood-think { animation: mood-think 3.2s ease-in-out infinite; transform-origin: 50% 90%; }
+  /* Submitting a work: the flap closes, the envelope flies off up-right, then Қырантай sits down to read it. */
+  .envelope-flap { animation: envelope-flap 0.35s ease-in both; transform-origin: 50% 10%; transform-box: fill-box; }
+  .envelope-fly { animation: envelope-fly 0.6s 0.4s ease-in both; }
+  .envelope-reader { animation: envelope-reader 0.4s 0.9s var(--spring) both; }
+  .thinking { animation: dim 1.4s ease-in-out infinite; }
+  .mood-wonder { animation: mood-wonder 2.8s var(--spring) infinite; }
+  .mood-sad { animation: mood-sad 4s ease-in-out infinite; transform-origin: 50% 100%; }
+  .mood-sleep { animation: mood-sleep 4.5s ease-in-out infinite; transform-origin: 50% 100%; }
+  .mood-support { animation: mood-support 3s ease-in-out infinite; transform-origin: 50% 100%; }
+  .mood-celebrate { animation: mood-celebrate 1.6s var(--out) infinite; transform-origin: 50% 100%; }
+  .mood-wait { animation: mood-wait 3.6s ease-in-out infinite; transform-origin: 50% 100%; }
+  .mood-bubble { animation: bubble 2.2s ease-in-out infinite; }
   .word {
     animation: hop 0.55s var(--spring) both;
     animation-delay: calc(var(--i, 0) * 50ms);
@@ -549,4 +615,64 @@
 @keyframes spark {
   0% { opacity: 1; rotate: var(--a); translate: 0 0; scale: 1; }
   100% { opacity: 0; rotate: calc(var(--a) + 90deg); translate: calc(cos(var(--a)) * 160px) calc(sin(var(--a)) * 160px); scale: 0.4; }
+}
+
+/* Any teacher page prints as a clean A4 report: no menu, chat or buttons, cards keep together. */
+@media print {
+  body:not(:has(> .print-sheet)) aside,
+  body:not(:has(> .print-sheet)) nav,
+  .no-print { display: none !important; }
+  body:not(:has(> .print-sheet)) .card { box-shadow: none; break-inside: avoid; }
+  body:not(:has(> .print-sheet)) header.hero-bg { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+/* Wave 6: small moments. Only opacity / translate / scale / rotate, only with motion allowed. */
+@media (prefers-reduced-motion: no-preference) {
+  /* «+N ашылым» rises from the top of the page and fades. */
+  .points-fly {
+    animation: points-fly 2.2s var(--out) both;
+  }
+  /* Loading: the ornament strip under the skeleton slides by one motif, endlessly. */
+  .skeleton-oyu {
+    animation: oyu-slide 1.2s linear infinite;
+  }
+  /* Quiz results: a right answer bounces once, a wrong one shakes twice by 2°. */
+  .react-ok {
+    animation: react-ok 0.5s var(--spring) both;
+    animation-delay: calc(var(--i, 0) * 80ms);
+  }
+  .react-no {
+    animation: react-no 0.5s ease-in-out both;
+    animation-delay: calc(var(--i, 0) * 80ms);
+  }
+  /* History timeline: each century slides in as it scrolls into view (pure CSS, no observer). */
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 25%;
+    }
+  }
+}
+@keyframes points-fly {
+  0% { opacity: 0; translate: -50% 30px; scale: 0.7; }
+  15% { opacity: 1; translate: -50% 0; scale: 1.08; }
+  25% { scale: 1; }
+  75% { opacity: 1; translate: -50% -8px; }
+  100% { opacity: 0; translate: -50% -60px; }
+}
+@keyframes oyu-slide {
+  to { translate: -36px 0; }
+}
+@keyframes react-ok {
+  0% { scale: 0.96; }
+  50% { scale: 1.03; }
+  100% { scale: 1; }
+}
+@keyframes react-no {
+  20%, 60% { rotate: -2deg; }
+  40%, 80% { rotate: 2deg; }
+}
+@keyframes reveal {
+  from { opacity: 0; translate: 0 40px; }
 }

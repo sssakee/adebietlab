@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlarmClock, ArrowRight, Inbox, TriangleAlert, Sunrise } from "lucide-react";
+import { AlarmClock, ArrowRight, ClipboardCheck, Inbox, Moon, TriangleAlert, Sunrise } from "lucide-react";
 import { sql } from "@/lib/db";
 import { scored } from "@/lib/skills";
 
@@ -11,7 +11,7 @@ type Slipping = { id: string; full_name: string; pct: number };
  * Plain queries, no AI: it opens instantly and costs nothing.
  */
 export async function MorningBrief({ classId, students, topStruggle }: { classId: string; students: number; topStruggle?: { text: string; tool: string } }) {
-  const [[fresh], due, slipping] = await Promise.all([
+  const [[fresh], due, slipping, [waiting], idle] = await Promise.all([
     sql<{ n: number; names: string[] }[]>`
       select count(*)::int as n, (array_agg(p.full_name order by s.submitted_at desc))[1:3] as names
       from submissions s join assignments a on a.id = s.assignment_id join profiles p on p.id = s.student_id
@@ -31,6 +31,16 @@ export async function MorningBrief({ classId, students, topStruggle }: { classId
         where t.id::text = x.task and s.student_id = x.student_id and s.submitted_at > now() - interval '14 days')
       group by p.id, p.full_name having sum(x.max) > 0 and sum(x.got) * 2 < sum(x.max)
       order by pct limit 3`,
+    // Work the AI could not check (personal data, AI down): it waits for the teacher.
+    sql<{ n: number }[]>`
+      select count(*)::int as n from submissions s join assignments a on a.id = s.assignment_id
+      where a.class_id = ${classId} and s.status = 'submitted' and not s.ai_graded`,
+    // Early warning: nothing done for a week.
+    sql<{ full_name: string }[]>`
+      select p.full_name from class_members m join profiles p on p.id = m.student_id
+      where m.class_id = ${classId} and not exists (select 1 from points_log l where l.student_id = p.id and l.at > now() - interval '7 days')
+        and not exists (select 1 from submissions s where s.student_id = p.id and s.submitted_at > now() - interval '7 days')
+      order by p.full_name limit 6`,
   ]);
   const items = [
     {
@@ -54,6 +64,12 @@ export async function MorningBrief({ classId, students, topStruggle }: { classId
       href: "/mugalim/analitika",
       tone: "bg-red-soft text-red-ink",
     },
+    ...(waiting.n
+      ? [{ icon: ClipboardCheck, title: `${waiting.n} жұмыс сіздің тексеруіңізді күтеді`, text: "ЖИ бұл жұмыстарды тексермеді (жеке дерек не ЖИ қолжетімсіз болды). Балды өзіңіз қойыңыз.", href: "/mugalim/natizheler", tone: "bg-violet-soft text-violet" }]
+      : []),
+    ...(idle.length
+      ? [{ icon: Moon, title: `${idle.length} оқушы бір апта кірмеді`, text: `${idle.map((i) => i.full_name).join(", ")}. Хабарландыру жазып, еске салыңыз.`, href: "/mugalim/synyptar", tone: "bg-soft text-muted" }]
+      : []),
   ];
   return (
     <section className="card" aria-labelledby="brief">

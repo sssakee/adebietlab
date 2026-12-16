@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AudioLines, BookA, GitBranch, Hourglass, Image as ImageIcon, MapPinned, MessagesSquare, Mic2, PenLine, Repeat, TrendingUp, Waypoints, type LucideIcon } from "lucide-react";
+import { AudioLines, Contact, BookA, Feather, GitBranch, Hourglass, Image as ImageIcon, MapPinned, MessagesSquare, Mic2, PenLine, Repeat, TrendingUp, Waypoints, type LucideIcon } from "lucide-react";
 
 type ToolCard = { href: string; title: string; text: string; icon: LucideIcon; color: string };
 
@@ -14,12 +14,14 @@ const TOOLS: ToolCard[] = [
 export const MORE_TOOLS: ToolCard[] = [
   { href: "/oqushy/zhattau", title: "Жаттау режимі", text: "Өлең сөздері деңгей сайын жасырылады, сен жадыңнан жазасың.", icon: Repeat, color: "bg-magenta" },
   { href: "/oqushy/aitys", title: "Айтыс", text: "Досыңмен бір экранда сөз сайысы: шумақ айт, өлшем мен ұйқасқа ұпай ал.", icon: Mic2, color: "bg-red" },
+  { href: "/oqushy/kartalar", title: "Кейіпкер карточкалары", text: "Сипаттамасынан кейіпкерді танып, карточка жина.", icon: Contact, color: "bg-green" },
   { href: "/oqushy/kartochka", title: "Цитата карточкасы", text: "Ұнаған жолды әдемі суретке айналдырып, бөліс.", icon: ImageIcon, color: "bg-navy" },
 ];
 
 /** Tools where the AI takes part. */
 export const AI_TOOLS: ToolCard[] = [
   { href: "/oqushy/suhbat", title: "Кейіпкермен сұхбат", text: "Абайға не Қозы Көрпешке сұрақ қой: ЖИ кейіпкер рөлінде, шығарма мазмұнына сүйеніп жауап береді.", icon: MessagesSquare, color: "bg-red" },
+  { href: "/oqushy/studio", title: "Шеберхана", text: "Өз өлеңіңе пікір ал, ЖИ-дің әдейі жасаған қатесін тап, сұрағыңның Блум деңгейін біл.", icon: Feather, color: "bg-violet" },
   { href: "/oqushy/shygarmashylyq", title: "Шығармашылық зертхана", text: "Шығарманың соңын өзгертіп жаз не кейіпкерге хат жаз. ЖИ пікір береді, бағаны мұғалім қояды.", icon: PenLine, color: "bg-magenta" },
 ];
 

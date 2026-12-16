@@ -24,7 +24,7 @@ export default function ErrorView({ error, retry }: { error: unknown; retry: () 
   }, [error]);
   return (
     <div className="card flex flex-col items-center gap-4 p-8 text-center" role="alert">
-      <Mascot size={96} alt="" />
+      <Mascot size={96} alt="" mood="sad" />
       <h1 className="text-2xl font-bold">Бет ашылмай қалды</h1>
       <p className="max-w-md text-muted">Байланыс үзіліп кеткен болуы мүмкін. Тағы бір рет көрейік.</p>
       <button type="button" onClick={stale(error) ? reload : retry} className="btn-primary h-14 px-8">
