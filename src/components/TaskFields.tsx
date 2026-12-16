@@ -1,5 +1,6 @@
 import type { Task } from "@/lib/ai/schemas";
 import { MicButton } from "./MicButton";
+import { StyleHints } from "./StyleHints";
 import { NotebookPhoto } from "./NotebookPhoto";
 import { ThinkHint } from "./ThinkHint";
 import { TASK_TYPE_LABEL } from "@/lib/ai/schemas";
@@ -101,6 +102,7 @@ export function TaskFields({ t, n, hint }: { t: DbTask; n: number; hint?: string
         <>
           <textarea id={key} name={key} required rows={5} maxLength={4000} className="field" />
           <div className="mt-2 flex flex-wrap items-center gap-2"><MicButton target={key} /><NotebookPhoto target={key} /></div>
+          <StyleHints target={key} />
         </>
       )}
     </fieldset>

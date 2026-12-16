@@ -2,9 +2,9 @@
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { AiError, generateJson, isMock, type Usage } from "@/lib/ai";
-import { AdaptSchema, BloomSchema, CheckSchema, DiarySchema, FiguresSchema, HuntSchema, PoemFeedbackSchema, type Adapt, type Bloom, type Check, type Diary, type Figures, type Hunt, type PoemFeedback } from "@/lib/ai/schemas";
-import { ADAPT_SYSTEM, BLOOM_SYSTEM, CHECK_SYSTEM, DIARY_SYSTEM, FIGURES_SYSTEM, HUNT_SYSTEM, POEM_SYSTEM, bloomUser, diaryUser, huntUser, poemUser, workUser } from "@/lib/ai/prompts/studio";
-import { mockBloom, mockCheck, mockDiary, mockFigures, mockHunt, mockPoemFeedback, mockSummary } from "@/lib/ai/mock";
+import { AdaptSchema, BloomSchema, EvidenceSchema, type Evidence, CheckSchema, DiarySchema, FiguresSchema, HuntSchema, PoemFeedbackSchema, type Adapt, type Bloom, type Check, type Diary, type Figures, type Hunt, type PoemFeedback } from "@/lib/ai/schemas";
+import { ADAPT_SYSTEM, BLOOM_SYSTEM, EVIDENCE_SYSTEM, evidenceUser, CHECK_SYSTEM, DIARY_SYSTEM, FIGURES_SYSTEM, HUNT_SYSTEM, POEM_SYSTEM, bloomUser, diaryUser, huntUser, poemUser, workUser } from "@/lib/ai/prompts/studio";
+import { mockBloom, mockEvidence, mockCheck, mockDiary, mockFigures, mockHunt, mockPoemFeedback, mockSummary } from "@/lib/ai/mock";
 import { findSpeaker } from "@/lib/personas";
 import { aiUsedToday, logAiRequest, STUDENT_LIMIT } from "@/lib/ai-quota";
 import { checkMessage } from "@/lib/safety";
@@ -121,4 +121,21 @@ export async function checkDiary(speakerId: string, diary: string): Promise<Out<
   if (!w) return { error: "Шығарма табылмады." };
   const p = { work: w.title, summary: w.summary, name: s.name, who: s.who, diary: d };
   return ask(u.id, async () => (isMock() ? { data: mockDiary(p) } : generateJson(DIARY_SYSTEM, diaryUser(p), DiarySchema)));
+}
+
+/** «Дәлел ізде»: the claim checked against the library summary only; snippets not found in it are dropped. */
+export async function findEvidence(slug: string, claim: string): Promise<Out<Evidence>> {
+  const u = await requireRole("student");
+  const c = String(claim).trim().slice(0, 400);
+  if (c.length < 15) return { error: "Тұжырымыңды толық сөйлеммен жаз." };
+  const check = checkMessage(c);
+  if (!check.ok) return { error: check.message };
+  const w = await work(slug);
+  if (!w || w.summary.length < 80) return { error: "Бұл шығарманың сипаттамасы қысқа. Басқасын таңда." };
+  const p = { work: w.title, author: w.author, summary: w.summary, claim: c };
+  const r = await ask(u.id, async () => (isMock() ? { data: mockEvidence(p) } : generateJson(EVIDENCE_SYSTEM, evidenceUser(p), EvidenceSchema)));
+  if ("error" in r) return r;
+  const norm = (t: string) => t.replace(/[«»"“”„]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const sum = norm(w.summary);
+  return { data: { ...r.data, evidence: r.data.evidence.filter((e) => sum.includes(norm(e.quote).replace(/[.!?…]+$/, ""))) } };
 }

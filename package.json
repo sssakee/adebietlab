@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "db:setup": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
+    "tts:works": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/tts-works.ts",
     "ai:eval": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/ai-eval.ts",
     "ai:works": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/works-eval.ts",
     "smoke": "node scripts/smoke.mjs",

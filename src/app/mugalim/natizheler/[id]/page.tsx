@@ -10,6 +10,7 @@ import { AnswerKey } from "@/components/AnswerKey";
 import { CommentBank } from "@/components/CommentBank";
 import { DefenseTool } from "@/components/TeacherAi";
 import { answerText } from "@/lib/task-sheet";
+import { VoiceNote } from "@/components/VoiceNote";
 
 export const metadata = { title: "Бағалау" };
 
@@ -28,6 +29,7 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
   if (!s) notFound();
   const tasks = await sql<DbTask[]>`select id, type, prompt, options, answer_key, criteria, points, source_ref from tasks where set_id = ${s.set_id} order by position`;
   const open = tasks.filter((t) => t.type === "open");
+  const [voice] = await sql<{ created_at: Date }[]>`select created_at from submission_audio where submission_id = ${id}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -109,6 +111,7 @@ export default async function Grade({ params, searchParams }: PageProps<"/mugali
           </div>
         </section>
       </form>
+      <VoiceNote subId={id} stamp={voice ? voice.created_at.toISOString() : null} />
       {open.length > 0 && <DefenseTool subId={id} />}
     </div>
   );

@@ -11,6 +11,10 @@ import { Yurt } from "@/components/Yurt";
 import { Avatar } from "@/components/Avatar";
 import { cleanLook, nextUnlock } from "@/lib/avatar";
 import { groupSkills, scored } from "@/lib/skills";
+import { Reflection } from "@/components/Reflection";
+import { GoalPicker } from "@/components/GoalPicker";
+import { isGoal } from "@/lib/goals";
+import type { Reflect } from "@/lib/ai/schemas";
 
 export const metadata = { title: "Жетістіктер" };
 
@@ -41,7 +45,11 @@ export default async function Achievements() {
         group by (at at time zone 'Asia/Almaty')::date) d), 0) as best_day,
       coalesce((select max(best)::int from quiz_results where student_id = ${u.id} and quiz not like 'zhumbaq:%'), 0) as best_quiz`;
   const lvl = levelFor(u.points);
-  const [{ avatar }] = await sql<{ avatar: unknown }[]>`select avatar from profiles where id = ${u.id}`;
+  const [{ avatar, goal }] = await sql<{ avatar: unknown; goal: string | null }[]>`select avatar, goal from profiles where id = ${u.id}`;
+  const [refl] = await sql<{ liked: string; hard: string; plan: string; tip: Reflect }[]>`
+    select liked, hard, plan, tip from reflections where student_id = ${u.id} and week = date_trunc('week', now() at time zone 'Asia/Almaty')::date`;
+  const skills = groupSkills(bySkill);
+  const weak = skills.find((x) => x.n >= 2 && x.pct < 70)?.label ?? "";
   const next = nextUnlock(u.points);
   const badges = [
     { name: "Өлең зерттеушісі", text: "Өлеңнің өлшемі мен ұйқасын дұрыс анықтадың", got: c.olen },
@@ -107,13 +115,15 @@ export default async function Achievements() {
       <section className="card" aria-labelledby="map">
         <h2 id="map" className="text-xl font-bold">Сауат картасы</h2>
         <p className="mb-5 mt-1 text-sm text-muted">Алты дағдың — алты жапырақ. Дағды өскен сайын жапырақ үлкейіп, түсі қаныға түседі.</p>
-        <SkillRosette scores={groupSkills(bySkill)} />
+        <SkillRosette scores={skills} />
       </section>
       <section className="card" aria-labelledby="yurt">
         <h2 id="yurt" className="text-xl font-bold">Менің киіз үйім</h2>
         <p className="mb-5 mt-1 text-sm text-muted">Әр дағды киіз үйдің бір бөлігін тұрғызады: кереге, есік, уық, туырлық, басқұр, шаңырақ.</p>
-        <Yurt scores={groupSkills(bySkill)} />
+        <Yurt scores={skills} />
       </section>
+      <Reflection saved={refl ?? null} weak={weak} />
+      <GoalPicker goal={isGoal(goal) ? goal : null} />
       <section className="card" aria-labelledby="b">
         <h2 id="b" className="mb-4 text-xl font-bold">Белгілер</h2>
         <ul className="rise grid gap-3 sm:grid-cols-2">

@@ -322,6 +322,35 @@ export const mockDiary = (p: { name: string; work: string }) => ({
   advice: `${p.name} өз заманында қолданатын сөздерді қос: бүгінгі сленг кейіпкердің даусын бұзады.`,
 });
 
+/** Demo evidence: the summary sentence that shares the most words with the claim. */
+export function mockEvidence(p: { summary: string; claim: string }) {
+  const words = new Set(p.claim.toLowerCase().match(/[\p{L}]{4,}/gu)?.map((w) => w.slice(0, 5)) ?? []);
+  const best = p.summary
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => ({ s: s.trim(), n: (s.toLowerCase().match(/[\p{L}]{4,}/gu) ?? []).filter((w) => words.has(w.slice(0, 5))).length }))
+    .sort((a, b) => b.n - a.n)[0];
+  const found = best && best.n > 0;
+  return {
+    verdict: found ? ("partly" as const) : ("unsupported" as const),
+    evidence: found ? [{ quote: best.s, why: "Бұл сөйлем тұжырымыңдағы ойға тікелей қатысты." }] : [],
+    counter: ["Кейіпкердің бұл әрекетін басқа себеппен де түсіндіруге бола ма? Соған жауап бер."],
+    next: "Кітаптан кейіпкердің өз сөзін тауып, тырнақшамен келтір: дәйексөз дәлелді күшейтеді.",
+  };
+}
+
+/** Demo weekly tip: aims at what the student called hard, else at the weak skill. */
+export function mockReflect(p: { liked: string; hard: string; weak: string }) {
+  const h = `${p.hard} ${p.weak}`.toLowerCase();
+  const task = /өлең|буын|ұйқас/.test(h)
+    ? "Өлең өлшегіште Абайдың бір шумағының буынын санап, ұйқасын анықта."
+    : /кейіпкер|байланыс/.test(h)
+      ? "Кейіпкер картасында бір шығарманың барлық байланысын тап."
+      : /жаз|ой|эссе/.test(h)
+        ? "Шеберханадағы «Дәлел ізде» құралында бір тұжырымыңа дәлел тауып көр."
+        : "Бәйгеден бір рет өтіп, қате кеткен сұрақтың жауабын кітаптан тексер.";
+  return { praise: `«${p.liked.slice(0, 60)}» деп жазғаның — ойланып оқығаныңның белгісі.`, task, why: "Қиын тұсқа аз-аздан, бірақ тұрақты оралсаң, ол жеңілдейді." };
+}
+
 /** Demo grouping: long answers (with a reason) in one group, short ones in another. */
 export function mockClusters(p: { max: number; answers: string[] }) {
   const long = p.answers.map((a, i) => [a, i] as const).filter(([a]) => /себебі|өйткені|сондықтан|дәлел/i.test(a) || a.length > 120).map(([, i]) => i);

@@ -4,6 +4,7 @@ import { FileDown, Printer, School, Sparkles, Trash2, UsersRound } from "lucide-
 import { ReviewTool } from "@/components/GradeTools";
 import type { Review } from "@/lib/ai/schemas";
 import { requireRole } from "@/lib/auth";
+import { UndoBar } from "@/components/UndoBar";
 import { sql } from "@/lib/db";
 import { teacherClasses } from "@/lib/teacher";
 import { SET_KIND_LABEL, TASK_TYPE_LABEL, type SetKind } from "@/lib/ai/schemas";
@@ -72,6 +73,7 @@ export default async function SetPage({ params, searchParams }: PageProps<"/muga
       {tasks.length > 0 && <LessonPlanMaker setId={id} grade={set.grade} />}
       {sp.new && <p role="status" className="rounded-2xl bg-green-soft p-3 font-bold text-green-ink">✓ Инклюзивті нұсқа жасалды. Тексеріп, бекітіңіз.</p>}
       {sp.err && <p role="alert" className="rounded-2xl bg-red-soft p-3 font-bold text-red-ink">{String(sp.err)}</p>}
+      <UndoBar teacherId={u.id} tbl="tasks" setId={id} />
       {set.parent_id ? (
         <p className="card flex flex-wrap items-center gap-2 text-sm">
           <UsersRound className="size-5 shrink-0 text-primary" aria-hidden="true" />

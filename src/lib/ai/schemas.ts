@@ -191,6 +191,19 @@ export type Figures = z.infer<typeof FiguresSchema>;
 export const DiarySchema = z.object({ matches: z.array(z.string().min(5).max(300)).min(1).max(3), conflicts: z.array(z.string().min(5).max(300)).max(3), advice: z.string().min(5).max(400) });
 export type Diary = z.infer<typeof DiarySchema>;
 
+/** «Дәлел ізде»: how far the library summary backs a student's claim, with verbatim snippets. */
+export const EvidenceSchema = z.object({
+  verdict: z.enum(["supported", "partly", "unsupported"]),
+  evidence: z.array(z.object({ quote: z.string().min(5).max(300), why: z.string().min(5).max(300) })).max(3),
+  counter: z.array(z.string().min(5).max(300)).max(2),
+  next: z.string().min(5).max(400),
+});
+export type Evidence = z.infer<typeof EvidenceSchema>;
+
+/** Апталық рефлексия: praise in the student's own words and one small task for next week. */
+export const ReflectSchema = z.object({ praise: z.string().min(5).max(300), task: z.string().min(5).max(300), why: z.string().min(5).max(300) });
+export type Reflect = z.infer<typeof ReflectSchema>;
+
 /** Similar open answers in groups; one comment and score per group. */
 export const ClustersSchema = z.object({
   groups: z.array(z.object({ label: z.string().min(2).max(120), members: z.array(z.number().int().min(0)).min(1), comment: z.string().min(5).max(500), score: z.number().int().min(0).max(100) })).min(1).max(6),

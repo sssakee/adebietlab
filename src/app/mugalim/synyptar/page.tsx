@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/auth";
+import { UndoBar } from "@/components/UndoBar";
 import { sql } from "@/lib/db";
 import { levelFor } from "@/lib/grading";
 import { teacherClasses } from "@/lib/teacher";
@@ -33,6 +34,7 @@ export default async function Classes() {
     <div className="flex flex-col gap-6">
       <PageHead title="Сыныптарым" sub="Оқушылар сынып кодымен, атымен және PIN-мен қосылады." stats={[["Сынып", list.length], ["Оқушы", students.length]]} />
       <NewClassForm />
+      <UndoBar teacherId={u.id} tbl="class_notes" />
       <p className="card text-sm text-muted">
         <b className="text-ink">Инклюзивті оқушы.</b> Ерекше білім беру қажеттілігі бар оқушыны «Инклюзивті» бағанынан белгілеңіз. Жинақтың инклюзивті нұсқасы болса, сыныпқа бергенде ол оқушы соны алады, қалғандары негізгі нұсқаны алады. Оған тапсырмалар ірі әріппен, бір-бірлеп ашылады. Бұл белгіні тек сіз көресіз.
       </p>

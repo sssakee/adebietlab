@@ -16,6 +16,7 @@ create table profiles (
   pin_hash text,                   -- students only (4-digit PIN, hashed)
   points int not null default 0,
   avatar jsonb not null default '{}',  -- students: the national items they chose to wear
+  goal text check (goal in ('ubt', 'poet', 'fun')),  -- students: «Неге оқимын?», tunes missions and tips
   created_at timestamptz not null default now()
 );
 
@@ -287,6 +288,63 @@ create table student_questions (
   answer int not null check (answer between 0 and 3),
   status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
   created_at timestamptz not null default now()
+);
+
+-- The teacher's short voice comment on a work (about 20 seconds).
+create table submission_audio (
+  submission_id uuid primary key references submissions on delete cascade,
+  audio bytea not null,
+  mime text not null,
+  created_at timestamptz not null default now()
+);
+
+-- A later deadline for some students of an assignment (illness, a competition): the rest keep a.due_at.
+create table due_extensions (
+  assignment_id uuid not null references assignments on delete cascade,
+  student_id uuid not null references profiles on delete cascade,
+  due_at date not null,
+  primary key (assignment_id, student_id)
+);
+
+-- «Қайтару»: a teacher's deleted row, kept for a day so a slip of the finger can be undone.
+create table undo_log (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null references profiles on delete cascade,
+  tbl text not null check (tbl in ('tasks', 'class_notes')),
+  data jsonb not null,
+  label text not null,
+  created_at timestamptz not null default now()
+);
+
+-- «ЖИ сапасы»: each model's calls per day: answered, failed, served by the fallback provider.
+create table ai_health (
+  day date not null default current_date,
+  model text not null,
+  ok int not null default 0,
+  failed int not null default 0,
+  fallback int not null default 0,
+  ms bigint not null default 0,  -- total answer time of the successful calls
+  last_error text,
+  primary key (day, model)
+);
+
+-- Spoken answers (character interview), kept so the same text is never paid for twice.
+create table tts_cache (
+  hash text primary key,  -- sha256 of provider, voice and text: one text is spoken once
+  mp3 bytea not null,
+  created_at timestamptz not null default now()
+);
+
+-- Weekly reflection: the student's three answers and the AI's one small task for next week.
+create table reflections (
+  student_id uuid not null references profiles on delete cascade,
+  week date not null,
+  liked text not null,
+  hard text not null,
+  plan text not null,
+  tip jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (student_id, week)
 );
 
 -- The school's shared bank: teachers who found a shared set useful.

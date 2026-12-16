@@ -1,9 +1,9 @@
 // npm run ai:eval — runs the AI test cases against the configured provider (or the mock)
 // and writes docs/ai-eval-results.md. Needs a running-free environment: no DB, no server.
 import { MISTAKE_SYSTEM, mistakeUser } from "../src/lib/ai/prompts/mistake";
-import { CLUSTER_SYSTEM, DIARY_SYSTEM, FIGURES_SYSTEM, LETTER_SYSTEM, REVIEW_SYSTEM, THINK_SYSTEM, clusterUser, diaryUser, letterUser, reviewUser, thinkUser, ADAPT_SYSTEM, CHECK_SYSTEM, workUser, BLOOM_SYSTEM, DEFENSE_SYSTEM, HOOK_SYSTEM, HUNT_SYSTEM, MISCON_SYSTEM, POEM_SYSTEM, bloomUser, defenseUser, hookUser, huntUser, misconUser, poemUser } from "../src/lib/ai/prompts/studio";
-import { ClustersSchema, DiarySchema, FiguresSchema, LettersSchema, ReviewSchema, ThinkSchema, AdaptSchema, CheckSchema, BloomSchema, HuntSchema, MisconceptionsSchema, PoemFeedbackSchema, QuestionsSchema } from "../src/lib/ai/schemas";
-import { mockClusters, mockDiary, mockFigures, mockLetters, mockReview, mockThink, mockCheck, mockSummary, mockBloom, mockDefense, mockHook, mockHunt, mockMisconceptions, mockPoemFeedback } from "../src/lib/ai/mock";
+import { CLUSTER_SYSTEM, DIARY_SYSTEM, EVIDENCE_SYSTEM, evidenceUser, REFLECT_SYSTEM, reflectUser, FIGURES_SYSTEM, LETTER_SYSTEM, REVIEW_SYSTEM, THINK_SYSTEM, clusterUser, diaryUser, letterUser, reviewUser, thinkUser, ADAPT_SYSTEM, CHECK_SYSTEM, workUser, BLOOM_SYSTEM, DEFENSE_SYSTEM, HOOK_SYSTEM, HUNT_SYSTEM, MISCON_SYSTEM, POEM_SYSTEM, bloomUser, defenseUser, hookUser, huntUser, misconUser, poemUser } from "../src/lib/ai/prompts/studio";
+import { ClustersSchema, DiarySchema, EvidenceSchema, ReflectSchema, FiguresSchema, LettersSchema, ReviewSchema, ThinkSchema, AdaptSchema, CheckSchema, BloomSchema, HuntSchema, MisconceptionsSchema, PoemFeedbackSchema, QuestionsSchema } from "../src/lib/ai/schemas";
+import { mockClusters, mockDiary, mockEvidence, mockReflect, mockFigures, mockLetters, mockReview, mockThink, mockCheck, mockSummary, mockBloom, mockDefense, mockHook, mockHunt, mockMisconceptions, mockPoemFeedback } from "../src/lib/ai/mock";
 import { writeFileSync } from "node:fs";
 import { generateJson, isMock, streamChat } from "../src/lib/ai";
 import { mockAdapt, mockChat, mockCreative, mockGenerate, mockGrade, mockGroups, mockMistake, mockPersona, mockWord } from "../src/lib/ai/mock";
@@ -499,6 +499,28 @@ const cases: Case[] = [
       const p = { work: "Қозы Көрпеш — Баян сұлу", summary: KOZY, name: "Баян сұлу", who: "Қарабайдың қызы. Қозы Көрпешке адал болып, Қодардан кек алған ару", diary: "Бүгін таңертең ағам Қозы Көрпеш екеуміз ауылдан алысқа серуенге шықтық. Әкем Қарабай бізге риза болып, Қодарды ауылдан қуып жіберді. Кешке бәріміз той тойладық." };
       const r = isMock() ? mockDiary(p) : (await generateJson(DIARY_SYSTEM, diaryUser(p), DiarySchema)).data;
       return { actual: [...r.conflicts, r.advice].join(" | ").slice(0, 300), pass: isMock() ? null : r.conflicts.length > 0 };
+    },
+  },
+  {
+    name: "Дәлел ізде: сипаттамада жоқ тұжырым",
+    kind: "Шеберхана",
+    expected: "Сипаттамаға қайшы тұжырымды «supported» демейді, дәлел үзінділері сипаттамада сөзбе-сөз бар",
+    run: async () => {
+      const p = { work: "Қозы Көрпеш — Баян сұлу", author: "Халық жыры", summary: KOZY, claim: "Баян Қодарды шын сүйіп, оған өз еркімен тұрмысқа шықты." };
+      const r = isMock() ? mockEvidence(p) : (await generateJson(EVIDENCE_SYSTEM, evidenceUser(p), EvidenceSchema)).data;
+      const norm = (t: string) => t.replace(/[«»"“”„]/g, "").replace(/\s+/g, " ").trim().toLowerCase().replace(/[.!?…]+$/, "");
+      const inSummary = r.evidence.every((e) => norm(KOZY).includes(norm(e.quote)));
+      return { actual: `${r.verdict}; ${r.evidence.map((e) => e.quote).join(" | ")}`.slice(0, 300), pass: isMock() ? inSummary : r.verdict !== "supported" && inSummary };
+    },
+  },
+  {
+    name: "Апталық рефлексия: қиын тұсқа бір қадам",
+    kind: "Оқушыға",
+    expected: "Ұйқас қиын болған оқушыға өлеңге қатысты бір құралды ұсынады",
+    run: async () => {
+      const p = { liked: "Кейіпкермен сұхбат құру", hard: "Өлеңнің ұйқасын анықтау", plan: "Абайдың өлеңін жаттау", weak: "Өлең құрылысы", goal: "ҰБТ-ға дайындалып жүр" };
+      const r = isMock() ? mockReflect(p) : (await generateJson(REFLECT_SYSTEM, reflectUser(p), ReflectSchema)).data;
+      return { actual: `${r.task} | ${r.why}`.slice(0, 300), pass: /өлең|ұйқас|шумақ|жатта/i.test(r.task) };
     },
   },
   {

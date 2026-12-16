@@ -70,9 +70,10 @@
 /* Dark mode: the device setting, unless the user picked one with ThemeToggle (data-theme is set before paint in the root layout).
    Every text/background pair here is ≥ 4.5:1. */
 :root[data-theme="dark"] {
+  /* Accents about 13% less saturated than in light mode: full-strength colour glows on a dark page and tires the eye. */
   color-scheme: dark;
-  --color-primary: #4d8dff;
-  --color-primary-dark: #8ab6ff;
+  --color-primary: #5990f3;
+  --color-primary-dark: #92b8f7;
   --color-bg: #0a1226;
   --color-surface: #121d3a;
   --color-soft: #18264a;
@@ -82,29 +83,29 @@
   --color-line: #2a3b66;
   --color-ink: #eaf0ff;
   --color-muted: #a9b6d6;
-  --color-gold: #ffc21a;
-  --color-gold-2: #ffa31a;
+  --color-gold: #f0bb29;
+  --color-gold-2: #f0a029;
   --color-gold-soft: #3a2e08;
-  --color-red: #ff5a36;
-  --color-red-ink: #ff8a6e;
+  --color-red: #f26243;
+  --color-red-ink: #f69077;
   --color-red-soft: #421910;
-  --color-green: #1fd184;
-  --color-green-ink: #3ee39a;
+  --color-green: #2bc582;
+  --color-green-ink: #49d899;
   --color-green-soft: #0d3a2a;
-  --color-violet: #a98bff;
+  --color-violet: #ad93f7;
   --color-violet-soft: #2b1f5a;
-  --color-magenta: #ff5fd2;
-  --color-navy: #1d3bb0;
-  --color-navy-deep: #142a85;
+  --color-magenta: #f569cd;
+  --color-navy: #2741a6;
+  --color-navy-deep: #1b2e7e;
   --color-on-color: #0a1226;
   --color-muted-line: #6f80a6;
   --color-node-line: #34497e;
-  --color-primary-edge: #2a55b8;
-  --color-gold-edge: #b07400;
-  --color-hero: #1b3fae;
-  --color-blob-a: #4a22c4;
-  --color-blob-b: #8a1475;
-  --color-blob-c: #10257a;
+  --color-primary-edge: #3359af;
+  --color-gold-edge: #a5700b;
+  --color-hero: #2544a4;
+  --color-blob-a: #4f2db9;
+  --color-blob-b: #821c70;
+  --color-blob-c: #172973;
 }
 
 @layer base {
@@ -146,6 +147,14 @@
   @apply rounded-[var(--radius-card)] bg-surface p-6;
   border: 2px solid var(--color-line);
   box-shadow: 0 4px 0 var(--color-line);
+}
+/* A poem as a book page: one narrow column, a reading serif that has every Kazakh letter, line numbers in the margin. */
+@utility book-page {
+  font-family: "PT Serif", "Noto Serif", "Times New Roman", serif;
+  font-size: 1.15rem;
+  line-height: 1.75;
+  max-width: 34rem;
+  margin-inline: auto;
 }
 @utility hero-bg {
   background: var(--color-hero);
@@ -318,6 +327,7 @@
 @keyframes mood-support { 0%, 100% { rotate: 0deg; } 20% { rotate: 5deg; } 40% { rotate: -3deg; } 55% { rotate: 0deg; } }
 @keyframes mood-celebrate { 0%, 100% { translate: 0 0; rotate: 0deg; } 25% { translate: 0 -16px; rotate: -8deg; } 50% { translate: 0 0; rotate: 0deg; } 75% { translate: 0 -10px; rotate: 8deg; } }
 @keyframes mood-wait { 0%, 100% { rotate: -3deg; } 50% { rotate: 3deg; } }
+@keyframes dim { 50% { opacity: 0.45; } }
 @keyframes bubble { 0%, 100% { translate: 0 0; scale: 1; } 50% { translate: 0 -4px; scale: 1.06; } }
 @keyframes hop {
   from { opacity: 0.15; translate: 0 0.45em; rotate: 4deg; }
@@ -382,6 +392,7 @@
   }
   .mood-joy { animation: mood-joy 2.4s var(--out) infinite; }
   .mood-think { animation: mood-think 3.2s ease-in-out infinite; transform-origin: 50% 90%; }
+  .thinking { animation: dim 1.4s ease-in-out infinite; }
   .mood-wonder { animation: mood-wonder 2.8s var(--spring) infinite; }
   .mood-sad { animation: mood-sad 4s ease-in-out infinite; transform-origin: 50% 100%; }
   .mood-sleep { animation: mood-sleep 4.5s ease-in-out infinite; transform-origin: 50% 100%; }

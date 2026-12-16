@@ -1,16 +1,18 @@
 "use client";
 import { useState, useTransition } from "react";
-import { BookHeart, Feather, Highlighter, LoaderCircle, Search, Sparkles, TrendingUp } from "lucide-react";
-import { bloomQuestion, checkDiary, errorHunt, figuresInText, poemWorkshop, type PoemReport } from "@/app/oqushy/studio/actions";
-import type { Bloom, Diary, Figures, Hunt } from "@/lib/ai/schemas";
+import { BookHeart, Feather, Gavel, Highlighter, LoaderCircle, Search, Sparkles, TrendingUp } from "lucide-react";
+import { bloomQuestion, checkDiary, errorHunt, figuresInText, findEvidence, poemWorkshop, type PoemReport } from "@/app/oqushy/studio/actions";
+import type { Bloom, Diary, Evidence, Figures, Hunt } from "@/lib/ai/schemas";
 import { BLOOM_LEVELS } from "@/lib/ai/prompts/studio";
 import { playSfx, sfx } from "./Sfx";
+import { StyleHints } from "./StyleHints";
 
 type Work = { slug: string; title: string; author: string; long: boolean };
 const TABS = [
   { id: "poem", label: "Ақын шеберханасы", icon: Feather },
   { id: "hunt", label: "ЖИ-дің қатесін тап", icon: Search },
   { id: "bloom", label: "Сұрақты өзің құр", icon: TrendingUp },
+  { id: "proof", label: "Дәлел ізде", icon: Gavel },
   { id: "text", label: "Өз мәтініңді талда", icon: Highlighter },
   { id: "diary", label: "Кейіпкер күнделігі", icon: BookHeart },
 ] as const;
@@ -30,7 +32,7 @@ export function Studio({ works, heroes }: { works: Work[]; heroes: Hero[] }) {
         ))}
       </div>
       <div role="tabpanel" key={tab} className="rise">
-        {tab === "poem" ? <PoemTool /> : tab === "hunt" ? <HuntTool works={works.filter((w) => w.long)} /> : tab === "bloom" ? <BloomTool works={works} /> : tab === "text" ? <FiguresTool /> : <DiaryTool heroes={heroes} />}
+        {tab === "poem" ? <PoemTool /> : tab === "hunt" ? <HuntTool works={works.filter((w) => w.long)} /> : tab === "bloom" ? <BloomTool works={works} /> : tab === "proof" ? <EvidenceTool works={works.filter((w) => w.long)} /> : tab === "text" ? <FiguresTool /> : <DiaryTool heroes={heroes} />}
       </div>
     </div>
   );
@@ -105,6 +107,74 @@ function PoemTool() {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+const VERDICT: Record<Evidence["verdict"], { label: string; tone: string }> = {
+  supported: { label: "Сипаттама тұжырымыңды қолдайды", tone: "bg-green-soft text-green-ink" },
+  partly: { label: "Ішінара дәлелденеді: тағы дерек керек", tone: "bg-gold-soft" },
+  unsupported: { label: "Сипаттамада бұған дерек жоқ: тұжырымды қайта қара", tone: "bg-red-soft text-red-ink" },
+};
+
+/** «Дәлел ізде»: the student brings the claim; the AI points to lines in the summary and to counter-arguments. */
+function EvidenceTool({ works }: { works: Work[] }) {
+  const [slug, setSlug] = useState(works[0]?.slug ?? "");
+  const [claim, setClaim] = useState("");
+  const [r, setR] = useState<Evidence | null>(null);
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <form
+        className="card flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            setError("");
+            const a = await findEvidence(slug, claim);
+            if ("error" in a) return setError(a.error);
+            setR(a.data);
+            playSfx(a.data.verdict !== "unsupported");
+          });
+        }}
+      >
+        <WorkSelect works={works} value={slug} onChange={setSlug} />
+        <div>
+          <label htmlFor="claim" className="label">Менің тұжырымым</label>
+          <textarea id="claim" className="field" rows={3} maxLength={400} value={claim} onChange={(e) => setClaim(e.target.value)} placeholder="Мысалы: Кейіпкердің басты қасіреті — жалғыздығы." />
+        </div>
+        <button className="btn-primary h-12 self-start px-6" disabled={pending}>
+          <Busy on={pending} /> Дәлел ізде
+        </button>
+        <p className="text-sm text-muted">ЖИ тек кітапханадағы сипаттамадан дерек көрсетеді. Эссені сен жазасың: дәйексөзді кітаптың өзінен тап.</p>
+        {error && <p role="alert" className="font-bold text-red-ink">{error}</p>}
+      </form>
+      {r && (
+        <section className="card flex flex-col gap-3" aria-live="polite">
+          <p className={`rounded-2xl p-3 font-bold ${VERDICT[r.verdict].tone}`}>{VERDICT[r.verdict].label}</p>
+          {r.evidence.length > 0 && (
+            <>
+              <h2 className="text-lg font-bold">Дәлел</h2>
+              <ul className="flex flex-col gap-2">
+                {r.evidence.map((e, i) => (
+                  <li key={i} className="rounded-2xl bg-soft px-4 py-3 text-sm">
+                    <q className="font-bold">{e.quote}</q>
+                    <span className="mt-1 block">{e.why}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {r.counter.length > 0 && (
+            <>
+              <h2 className="text-lg font-bold">Қарсы ой: жауап бер</h2>
+              <ul className="flex flex-col gap-2">{r.counter.map((c, i) => <li key={i} className="rounded-2xl bg-violet-soft px-4 py-2 text-sm">{c}</li>)}</ul>
+            </>
+          )}
+          <p className="rounded-2xl bg-gold-soft p-4"><b>Кітаптан ізде:</b> {r.next}</p>
+        </section>
+      )}
     </div>
   );
 }
@@ -271,6 +341,7 @@ function FiguresTool() {
         <div>
           <label htmlFor="ft" className="label">Менің мәтінім</label>
           <textarea id="ft" className="field leading-relaxed" rows={9} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Мысалы: Таң атты. Дала жібек кілем сияқты құлпырып жатыр…" />
+          <StyleHints target="ft" />
         </div>
         <button className="btn-primary h-12 self-start px-6" disabled={pending}>
           <Busy on={pending} /> Көркемдегіш құралдарды тап
@@ -329,6 +400,7 @@ function DiaryTool({ heroes }: { heroes: Hero[] }) {
         <div>
           <label htmlFor="dt" className="label">{h ? `${h.name} күнделігі` : "Күнделік"}</label>
           <textarea id="dt" className="field leading-relaxed" rows={9} maxLength={2500} value={text} onChange={(e) => setText(e.target.value)} placeholder="Бүгін таңертең… (кейіпкердің атынан, «мен» деп жаз)" />
+          <StyleHints target="dt" />
         </div>
         <button className="btn-primary h-12 self-start px-6" disabled={pending}>
           <Busy on={pending} /> Шығармамен салыстыр

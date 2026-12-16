@@ -13,6 +13,7 @@ import { Submit } from "@/components/Submit";
 import { StepByStep } from "@/components/StepByStep";
 import { WhyWrong } from "@/components/WhyWrong";
 import { Revise } from "@/components/Revise";
+import { VoicePlayer } from "@/components/VoiceNote";
 
 export const metadata = { title: "Тапсырма" };
 
@@ -41,8 +42,9 @@ export default async function AssignmentPage({ params }: PageProps<"/oqushy/taps
 
   const [set] = await sql<{ id: string; ai_generated: boolean; kind: SetKind; inclusive: boolean }[]>`select ts.id, ts.ai_generated, ts.kind, ts.inclusive from assignments a join task_sets ts on ts.id = a.set_id where a.id = ${id}`;
   const tasks = await sql<DbTask[]>`select id, type, prompt, options, answer_key, criteria, points, source_ref from tasks where set_id = ${set.id} order by position`;
-  const [sub] = await sql<{ answers: Record<string, unknown>; auto_scores: Record<string, number>; teacher_scores: Record<string, number>; ai_suggestions: Record<string, { feedback?: string }>; feedback: string; used_ai_hint: boolean; ai_graded: boolean; revisions: Record<string, { before_score: number }> }[]>`
-    select answers, auto_scores, teacher_scores, ai_suggestions, feedback, used_ai_hint, ai_graded, revisions from submissions where assignment_id = ${id} and student_id = ${u.id}`;
+  const [sub] = await sql<{ answers: Record<string, unknown>; auto_scores: Record<string, number>; teacher_scores: Record<string, number>; ai_suggestions: Record<string, { feedback?: string }>; feedback: string; used_ai_hint: boolean; ai_graded: boolean; revisions: Record<string, { before_score: number }>; id: string; voice_at: Date | null }[]>`
+    select s.id, answers, auto_scores, teacher_scores, ai_suggestions, feedback, used_ai_hint, ai_graded, revisions, v.created_at as voice_at
+    from submissions s left join submission_audio v on v.submission_id = s.id where s.assignment_id = ${id} and s.student_id = ${u.id}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -72,6 +74,12 @@ export default async function AssignmentPage({ params }: PageProps<"/oqushy/taps
             <p className="mt-4 rounded-2xl bg-green-soft p-4 font-medium text-green-ink">
               {sub.ai_graded ? "ЖИ пікірі" : "Мұғалім пікірі"}: {sub.feedback}
             </p>
+          )}
+          {sub.voice_at && (
+            <div className="mt-4 rounded-2xl bg-accent-soft p-4">
+              <p className="mb-2 text-sm font-bold">Мұғалімнің дауыстық пікірі</p>
+              <VoicePlayer subId={sub.id} stamp={sub.voice_at.toISOString()} />
+            </div>
           )}
           {sub.ai_graded && <p className="mt-2 text-xs text-muted">Жұмысыңды ЖИ тексерді, мұғалім нәтижені қарап, қажет болса өзгертеді.</p>}
           <ol className="mt-5 flex flex-col gap-3">

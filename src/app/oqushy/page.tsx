@@ -10,13 +10,15 @@ import { Ornament } from "@/components/Ornament";
 import { Ring } from "@/components/Ring";
 import { Quote } from "@/components/Quote";
 import { ReadingPlan } from "@/components/ReadingPlan";
+import { GoalPicker } from "@/components/GoalPicker";
+import { isGoal } from "@/lib/goals";
 import { ClanBoard, ClassBoard, RewardShelf, WeekMissions } from "@/components/StudentBoard";
 
 export const metadata = { title: "Басты бет" };
 
 export default async function StudentHome() {
   const u = await requireRole("student");
-  const [found, days, today, list, [map], [riddle]] = await Promise.all([
+  const [found, days, today, list, [map], [riddle], [prof]] = await Promise.all([
     discoveries(u.id),
     streak(u.id),
     todayCount(u.id),
@@ -26,7 +28,9 @@ export default async function StudentHome() {
       from lab_works l join works w on w.id = l.work_id
       where l.student_id = ${u.id} and l.kind = 'char_map' order by l.updated_at desc limit 1`,
     sql<{ best: number }[]>`select best from quiz_results where student_id = ${u.id} and quiz = 'zhumbaq:' || current_date::text`,
+    sql<{ goal: string | null }[]>`select goal from profiles where id = ${u.id}`,
   ]);
+  const goal = isGoal(prof?.goal) ? prof.goal : null;
   const lvl = levelFor(u.points);
   const next = list.find((a) => a.status === "new");
 
@@ -121,7 +125,8 @@ export default async function StudentHome() {
           <ArrowRight className="size-5 shrink-0 text-violet" aria-hidden="true" />
         </Link>
 
-        <WeekMissions studentId={u.id} />
+        {!goal && <GoalPicker goal={null} />}
+        <WeekMissions studentId={u.id} goal={goal} />
         <ClanBoard classId={u.class_id} studentId={u.id} />
         <RewardShelf classId={u.class_id} studentId={u.id} />
 

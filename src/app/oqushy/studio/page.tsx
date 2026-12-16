@@ -13,7 +13,7 @@ export default async function StudioPage() {
   const heroes = SPEAKERS.filter((s) => s.id !== "abai" && titles.has(s.works[0])).map((s) => ({ id: s.id, name: s.name, work: titles.get(s.works[0])! }));
   return (
     <div className="flex flex-col gap-6">
-      <PageHead title="Шеберхана" sub="Өлең жаз, ЖИ-дің қатесін тап, өз сұрағыңды құр, мәтініңді талда, кейіпкердің күнделігін жаз: ойлайтын — сен, ЖИ тек көмектеседі." />
+      <PageHead title="Шеберхана" sub="Өлең жаз, ЖИ-дің қатесін тап, өз сұрағыңды құр, тұжырымыңа дәлел ізде, мәтініңді талда, кейіпкердің күнделігін жаз: ойлайтын — сен, ЖИ тек көмектеседі." />
       <Studio works={works} heroes={heroes} />
     </div>
   );

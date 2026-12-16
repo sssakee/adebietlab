@@ -15,6 +15,11 @@ import { CHARACTERS } from "@/lib/characters";
 import { CRITERIA, KIND, MIN_WORDS, words, type CreativeKind } from "@/lib/creative";
 import { checkMessage } from "@/lib/safety";
 import { aiGrade } from "@/lib/ai-grade";
+import { isGoal, GOALS } from "@/lib/goals";
+import { ReflectSchema, type Reflect } from "@/lib/ai/schemas";
+import { REFLECT_SYSTEM, reflectUser } from "@/lib/ai/prompts/studio";
+import { mockReflect } from "@/lib/ai/mock";
+import { SKILL } from "@/lib/skills";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -227,6 +232,42 @@ export async function saveAvatar(look: Look): Promise<{ ok: true }> {
   await sql`update profiles set avatar = ${sql.json(cleanLook(look, p.points))} where id = ${u.id}`;
   revalidatePath("/oqushy", "layout");
   return { ok: true };
+}
+
+/** «Неге оқимын?»: one of three reasons; a weekly mission and the weekly tip follow it. */
+export async function setGoal(goal: string) {
+  const u = await requireRole("student");
+  if (!isGoal(goal)) return;
+  await sql`update profiles set goal = ${goal} where id = ${u.id}`;
+  revalidatePath("/oqushy", "layout");
+}
+
+export type ReflectState = { error?: string; liked?: string; hard?: string; plan?: string; tip?: Reflect };
+
+/** Апталық рефлексия: three short answers once a week; the AI answers with one small task for next week. */
+export async function saveReflection(_: ReflectState, f: FormData): Promise<ReflectState> {
+  const u = await requireRole("student");
+  const [liked, hard, plan] = ["liked", "hard", "plan"].map((k) => str(f, k).slice(0, 400));
+  const back = { liked, hard, plan };
+  if ([liked, hard, plan].some((x) => x.length < 3)) return { ...back, error: "Үш сұраққа да қысқаша жауап бер." };
+  const check = checkMessage(`${liked}\n${hard}\n${plan}`);
+  if (!check.ok) return { ...back, error: check.message };
+  if ((await aiUsedToday(u.id)) >= STUDENT_LIMIT) return { ...back, error: `Бүгінгі ${STUDENT_LIMIT} ЖИ сұрағының шегі бітті. Ертең жаз.` };
+  const weak = Object.values(SKILL).includes(str(f, "weak")) ? str(f, "weak") : "";
+  const [p] = await sql<{ goal: string | null }[]>`select goal from profiles where id = ${u.id}`;
+  const input = { liked, hard, plan, weak, goal: isGoal(p.goal) ? GOALS[p.goal].focus : "" };
+  try {
+    const r = isMock() ? { data: mockReflect(input), usage: undefined } : await generateJson(REFLECT_SYSTEM, reflectUser(input), ReflectSchema);
+    await logAiRequest(u.id, r.usage);
+    await sql`insert into reflections (student_id, week, liked, hard, plan, tip)
+      values (${u.id}, date_trunc('week', now() at time zone 'Asia/Almaty')::date, ${liked}, ${hard}, ${plan}, ${sql.json(r.data)})
+      on conflict (student_id, week) do update set liked = excluded.liked, hard = excluded.hard, plan = excluded.plan, tip = excluded.tip, created_at = now()`;
+    revalidatePath("/oqushy", "layout");
+    return { ...back, tip: r.data };
+  } catch (e) {
+    console.error(e);
+    return { ...back, error: e instanceof AiError ? e.userMessage : "ЖИ жауап бере алмады. Сәлден кейін қайталап көр." };
+  }
 }
 
 /** Сыйлық сөресі: ask for a class reward; the teacher hands it over and marks it given. */

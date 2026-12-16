@@ -4,6 +4,7 @@ import { sql } from "@/lib/db";
 import { CLANS } from "@/lib/clans";
 import { rewardBalance } from "@/lib/queries";
 import { ClaimButton } from "./PlayTools";
+import { GOALS, type Goal } from "@/lib/goals";
 
 const WEEK = sql`date_trunc('week', now() at time zone 'Asia/Almaty') at time zone 'Asia/Almaty'`;
 
@@ -48,21 +49,32 @@ export async function ClassBoard({ classId }: { classId: string | null }) {
 }
 
 /** Three small missions that renew every Monday. */
-export async function WeekMissions({ studentId }: { studentId: string }) {
-  const [m] = await sql<{ words: number; olen: boolean; quiz: boolean }[]>`
+type Mission = { text: string; done: boolean; href: string; note?: string };
+
+export async function WeekMissions({ studentId, goal }: { studentId: string; goal: Goal | null }) {
+  const [m] = await sql<{ words: number; olen: boolean; quiz: boolean; baige: number; riddle: boolean; wrote: boolean }[]>`
     select (select count(*)::int from words where student_id = ${studentId} and added_at >= ${WEEK}) as words,
       exists (select 1 from lab_works where student_id = ${studentId} and kind = 'olen' and updated_at >= ${WEEK}) as olen,
-      exists (select 1 from quiz_results where student_id = ${studentId} and updated_at >= ${WEEK}) as quiz`;
-  const list = [
+      exists (select 1 from quiz_results where student_id = ${studentId} and updated_at >= ${WEEK}) as quiz,
+      (select count(*)::int from quiz_results where student_id = ${studentId} and quiz not like 'zhumbaq:%' and updated_at >= ${WEEK}) as baige,
+      exists (select 1 from quiz_results where student_id = ${studentId} and quiz like 'zhumbaq:%' and best > 0 and updated_at >= ${WEEK}) as riddle,
+      exists (select 1 from lab_works where student_id = ${studentId} and kind in ('soni', 'hat', 'egerde') and updated_at >= ${WEEK}) as wrote`;
+  // The third mission follows the student's «Неге оқимын?» answer.
+  const third: Record<Goal, Mission> = {
+    ubt: { text: "Бәйгеден 3 рет өт (ҰБТ жаттығуы)", done: m.baige >= 3, note: `${Math.min(m.baige, 3)} / 3`, href: "/oqushy/baige" },
+    poet: { text: "Шығармашылық жұмыс жаз: хат, басқа соңы не «Егер...»", done: m.wrote, href: "/oqushy/shygarmashylyq" },
+    fun: { text: "Құпия шығарманы шеш", done: m.riddle, href: "/oqushy/zhumbaq" },
+  };
+  const list: Mission[] = [
     { text: "Сөздікке 2 жаңа сөз қос", done: m.words >= 2, note: `${Math.min(m.words, 2)} / 2`, href: "/oqushy/sozdik" },
     { text: "Бір өлеңді өлшегішпен өлше", done: m.olen, href: "/oqushy/zertkhana/olen/abai-qys" },
-    { text: "Бәйгеден не құпия шығармадан өт", done: m.quiz, href: "/oqushy/baige" },
+    goal ? third[goal] : { text: "Бәйгеден не құпия шығармадан өт", done: m.quiz, href: "/oqushy/baige" },
   ];
   const all = list.every((x) => x.done);
   return (
     <section className={`card ${all ? "bg-green-soft" : ""}`} aria-labelledby="missions">
       <h2 id="missions" className="text-lg font-bold">Апталық миссиялар</h2>
-      <p className="mb-3 text-sm text-muted">{all ? "Осы аптаның бәрі орындалды! Дүйсенбіде жаңасы." : "Дүйсенбі сайын жаңарады"}</p>
+      <p className="mb-3 text-sm text-muted">{all ? "Осы аптаның бәрі орындалды! Дүйсенбіде жаңасы." : "Дүйсенбі сайын жаңарады"}{goal && ` · Мақсатың: ${GOALS[goal].short}`}</p>
       <ul className="flex flex-col gap-2">
         {list.map((x) => (
           <li key={x.text}>

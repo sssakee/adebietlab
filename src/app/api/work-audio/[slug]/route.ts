@@ -1,7 +1,7 @@
 import { getUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { aiUsedToday, logAiRequest, STUDENT_LIMIT } from "@/lib/ai-quota";
-import { speak, TtsError, ttsReady } from "@/lib/tts";
+import { speakOnce, TtsError, ttsReady } from "@/lib/tts";
 
 // Audio overview of a work: the library summary (our own text, never the work itself) read aloud.
 // Made once and kept in work_audio; only the first listener's request counts toward their AI limit.
@@ -19,7 +19,7 @@ export async function GET(_: Request, ctx: RouteContext<"/api/work-audio/[slug]"
   if (!ttsReady()) return fail("Дауыс бапталмаған.", 503);
   if (user.role === "student" && (await aiUsedToday(user.id)) >= STUDENT_LIMIT) return fail(`Бүгінгі ${STUDENT_LIMIT} ЖИ сұрағының шегі бітті.`, 429);
   try {
-    const mp3 = new Uint8Array(await speak(`«${w.title}». ${w.author}.\n\n${w.summary.slice(0, 2500)}`, "narrator", "best"));
+    const mp3 = await speakOnce(`«${w.title}». ${w.author}.\n\n${w.summary.slice(0, 2500)}`, "narrator", "best");
     if (user.role === "student") await logAiRequest(user.id);
     await sql`insert into work_audio (work_id, mp3) values (${w.id}, ${mp3}) on conflict do nothing`;
     return send(mp3);

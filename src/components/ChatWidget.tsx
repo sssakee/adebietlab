@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Send, X } from "lucide-react";
 import { useChat } from "./useChat";
+import { Mascot } from "./Mascot";
 
 type Info = { mode: "off" | "limited" | "full"; title: string | null; remaining: number };
 
@@ -86,7 +87,8 @@ export function ChatWidget() {
         className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col bg-surface shadow-2xl sm:inset-y-3 sm:right-3 sm:rounded-[28px]"
       >
         <header className="flex items-center gap-3 border-b border-line p-4">
-          <Image src="/mascot/kyrantay.png" alt="" width={44} height={56} />
+          {/* While the answer is on its way Қырантай thinks: the light bulb in the bubble says it. */}
+          {msgs.at(-1)?.role === "assistant" && !msgs.at(-1)?.content ? <Mascot size={44} mood="think" alt="" /> : <Image src="/mascot/kyrantay.png" alt="" width={44} height={56} />}
           <div className="min-w-0 flex-1">
             <h2 id="chat-title" className="font-bold">
               Қырантай көмекші
@@ -115,7 +117,7 @@ export function ChatWidget() {
               className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-[15px] ${m.role === "user" ? "pop self-end bg-primary text-on-color" : "self-start bg-soft"}`}
             >
               <span className="sr-only">{m.role === "user" ? "Сен: " : "Қырантай: "}</span>
-              {m.content || <span className="text-muted">Ойланып жатырмын…</span>}
+              {m.content || <span className="thinking text-muted">Қырантай ойланып жатыр<span aria-hidden="true">…</span></span>}
             </p>
           ))}
           {error && (

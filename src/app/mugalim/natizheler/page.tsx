@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { Bot, Download, Smartphone } from "lucide-react";
+import { Bot, CalendarClock, Download, Smartphone } from "lucide-react";
+import { extendDue } from "../actions";
+import { Submit } from "@/components/Submit";
 import { ClusterTool } from "@/components/GradeTools";
 import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
@@ -9,7 +11,7 @@ import { ClassPicker } from "../ClassPicker";
 
 export const metadata = { title: "Нәтижелер" };
 
-type Row = { student_id: string; full_name: string; inclusive: boolean; sub_id: string | null; status: string | null; used_ai_hint: boolean | null; ai_graded: boolean | null; scores: Record<string, number> | null };
+type Row = { student_id: string; full_name: string; inclusive: boolean; ext: string | null; sub_id: string | null; status: string | null; used_ai_hint: boolean | null; ai_graded: boolean | null; scores: Record<string, number> | null };
 
 export default async function Results({ searchParams }: PageProps<"/mugalim/natizheler">) {
   const u = await requireRole("teacher");
@@ -33,6 +35,8 @@ export default async function Results({ searchParams }: PageProps<"/mugalim/nati
         </div>
         <ClassPicker list={list} current={cls.id} path="/mugalim/natizheler" />
       </header>
+      {sp.ext && <p role="status" className="rounded-2xl bg-green-soft p-3 font-bold text-green-ink">✓ Мерзім ұзартылды. Оқушылар саны: {String(sp.ext)}</p>}
+      {sp.err && <p role="alert" className="rounded-2xl bg-red-soft p-3 font-bold text-red-ink">{String(sp.err)}</p>}
       {!a ? (
         <p className="card text-muted">Бұл сыныпқа әлі тапсырма берілмеген.</p>
       ) : (
@@ -56,9 +60,10 @@ async function TaskTable({ a, classId }: { a: { id: string; set_id: string; audi
   const [tasks, rows] = await Promise.all([
     sql<{ id: string; type: string; points: number; prompt: string }[]>`select id, type, points, prompt from tasks where set_id = ${a.set_id} order by position`,
     sql<Row[]>`
-    select p.id as student_id, p.full_name, m.inclusive, s.id as sub_id, s.status, s.used_ai_hint, s.ai_graded, (s.auto_scores || s.teacher_scores) as scores
+    select p.id as student_id, p.full_name, m.inclusive, to_char(x.due_at, 'DD.MM') as ext, s.id as sub_id, s.status, s.used_ai_hint, s.ai_graded, (s.auto_scores || s.teacher_scores) as scores
     from class_members m join profiles p on p.id = m.student_id
     left join submissions s on s.assignment_id = ${a.id} and s.student_id = p.id
+    left join due_extensions x on x.assignment_id = ${a.id} and x.student_id = p.id
     where m.class_id = ${classId} and (${a.audience} = 'all' or m.inclusive = (${a.audience} = 'inclusive') or s.id is not null)
     order by p.full_name`,
   ]);
@@ -105,6 +110,7 @@ async function TaskTable({ a, classId }: { a: { id: string; set_id: string; audi
                     {r.full_name}
                     {r.inclusive && <span className="tag ml-2 bg-soft text-xs text-ink">инклюзив</span>}
                     {r.used_ai_hint && <Bot className="ml-1.5 inline size-4 text-violet" aria-label="кеңеспен орындалды" />}
+                    {r.ext && <span className="tag ml-2 bg-gold-soft text-xs text-ink">мерзімі {r.ext}</span>}
                   </td>
                   {tasks.map((t) => {
                     const v = r.scores?.[t.id];
@@ -129,6 +135,29 @@ async function TaskTable({ a, classId }: { a: { id: string; set_id: string; audi
         </table>
         <p className="mt-3 text-xs text-muted">Жұмысты ЖИ тапсырылған бойда тексереді, сіз «ЖИ тексерді» батырмасынан қарап, өзгерте аласыз. «?» — ЖИ тексере алмаған ашық жауап, оны өзіңіз бағалайсыз. Робот белгісі — оқушы ЖИ кеңесін пайдаланды.</p>
       </section>
+      {rows.some((r) => !r.sub_id) && (
+        <details className="card">
+          <summary className="flex cursor-pointer items-center gap-2 text-lg font-bold"><CalendarClock className="size-5 text-gold-2" aria-hidden="true" /> Мерзімді ұзарту</summary>
+          <form action={extendDue.bind(null, a.id)} className="mt-4 flex flex-col gap-4">
+            <p className="text-sm text-muted">Белгіленген оқушыларға ғана жаңа мерзім беріледі, қалғандарыныкі өзгермейді. Әдепкіде әлі тапсырмағандар белгіленген.</p>
+            <fieldset className="flex flex-wrap gap-2">
+              <legend className="sr-only">Оқушылар</legend>
+              {rows.map((r) => (
+                <label key={r.student_id} className="chip cursor-pointer gap-2 has-checked:border-primary-edge has-checked:bg-accent-soft">
+                  <input type="checkbox" name="s" value={r.student_id} defaultChecked={!r.sub_id} className="size-4 accent-[var(--color-primary)]" /> {r.full_name}
+                </label>
+              ))}
+            </fieldset>
+            <div className="flex flex-wrap items-end gap-3">
+              <div>
+                <label htmlFor="ext-due" className="label">Жаңа мерзім</label>
+                <input id="ext-due" name="due_at" type="date" required className="field" />
+              </div>
+              <Submit className="btn-primary">Ұзарту</Submit>
+            </div>
+          </form>
+        </details>
+      )}
       {tasks.some((t) => t.type === "open") && rows.filter((r) => r.sub_id).length >= 3 && <ClusterTool assignmentId={a.id} tasks={tasks.filter((t) => t.type === "open")} />}
       <section className="card" aria-labelledby="miss">
         <h2 id="miss" className="mb-3 text-xl font-bold">Жиі жіберілген қателер</h2>

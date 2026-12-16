@@ -7,6 +7,7 @@ import { SoundToggle } from "./Sfx";
 import { MusicToggle } from "./Music";
 import { ThemeToggle } from "./ThemeToggle";
 import { Tour, TourButton, type TourStep } from "./Tour";
+import { Shortcuts } from "./Shortcuts";
 
 export type NavItem = { href: string; label: string; short?: string; icon: React.ReactNode; exact?: boolean; sub?: { href: string; label: string }[] };
 
@@ -83,6 +84,7 @@ export function Shell({
       </main>
       <div className="print:hidden">{floating}</div>
       <Tour storageKey={tour.key} steps={tour.steps} />
+      <Shortcuts nav={nav.map(({ href, label }) => ({ href, label }))} />
       <nav aria-label="Негізгі мәзір" className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
           {nav.map((n) => (

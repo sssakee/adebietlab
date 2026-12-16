@@ -75,7 +75,7 @@ export const seesAssignment = (studentId: string) => sql`((a.opens_at is null or
 export const studentAssignments = cache(async (studentId: string, classId: string | null) => {
   if (!classId) return [];
   return sql<StudentAssignment[]>`
-    select a.id, a.kind, a.lab_tools, to_char(a.due_at, 'DD.MM.YYYY') as due_at, a.ai_mode,
+    select a.id, a.kind, a.lab_tools, to_char(coalesce((select x.due_at from due_extensions x where x.assignment_id = a.id and x.student_id = ${studentId}), a.due_at), 'DD.MM.YYYY') as due_at, a.ai_mode,
       coalesce(ts.title, '«' || w.title || '»') as title, w.slug as work_slug,
       case
         when a.kind = 'lab' then case when exists (

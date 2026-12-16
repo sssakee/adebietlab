@@ -133,6 +133,58 @@ alter table app.class_rewards enable row level security;
 alter table app.reward_claims enable row level security;
 alter table app.student_questions enable row level security;
 alter table app.set_likes enable row level security;
+create table if not exists app.submission_audio (
+  submission_id uuid primary key references app.submissions on delete cascade,
+  audio bytea not null,
+  mime text not null,
+  created_at timestamptz not null default now()
+);
+alter table app.submission_audio enable row level security;
+alter table app.profiles add column if not exists goal text check (goal in ('ubt', 'poet', 'fun'));
+create table if not exists app.reflections (
+  student_id uuid not null references app.profiles on delete cascade,
+  week date not null,
+  liked text not null,
+  hard text not null,
+  plan text not null,
+  tip jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (student_id, week)
+);
+alter table app.reflections enable row level security;
+create table if not exists app.due_extensions (
+  assignment_id uuid not null references app.assignments on delete cascade,
+  student_id uuid not null references app.profiles on delete cascade,
+  due_at date not null,
+  primary key (assignment_id, student_id)
+);
+alter table app.due_extensions enable row level security;
+create table if not exists app.undo_log (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null references app.profiles on delete cascade,
+  tbl text not null check (tbl in ('tasks', 'class_notes')),
+  data jsonb not null,
+  label text not null,
+  created_at timestamptz not null default now()
+);
+alter table app.undo_log enable row level security;
+create table if not exists app.ai_health (
+  day date not null default current_date,
+  model text not null,
+  ok int not null default 0,
+  failed int not null default 0,
+  fallback int not null default 0,
+  ms bigint not null default 0,  -- total answer time of the successful calls
+  last_error text,
+  primary key (day, model)
+);
+alter table app.ai_health enable row level security;
+create table if not exists app.tts_cache (
+  hash text primary key,  -- sha256 of provider, voice and text: one text is spoken once
+  mp3 bytea not null,
+  created_at timestamptz not null default now()
+);
+alter table app.tts_cache enable row level security;
 alter table app.points_log enable row level security;
 alter table app.quiz_results enable row level security;
 alter table app.words enable row level security;

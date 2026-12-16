@@ -306,8 +306,37 @@ export async function updateTask(setId: string, taskId: string, _: unknown, f: F
 export async function deleteTask(setId: string, taskId: string) {
   const u = await requireRole("teacher");
   await ownSet(u.id, setId);
-  await sql`delete from tasks where id = ${taskId} and set_id = ${setId} and (select status from task_sets where id = ${setId}) = 'draft'`;
+  if (!uuid(taskId)) return;
+  const [t] = await sql`delete from tasks where id = ${taskId} and set_id = ${setId} and (select status from task_sets where id = ${setId}) = 'draft' returning *`;
+  if (t) await keepForUndo(u.id, "tasks", t, String(t.prompt));
   revalidatePath(`/mugalim/bank/${setId}`);
+}
+
+// ---------- «Қайтару» ----------
+
+async function keepForUndo(teacherId: string, tbl: "tasks" | "class_notes", row: object, label: string) {
+  await sql`delete from undo_log where created_at < now() - interval '1 day'`;
+  await sql`insert into undo_log (teacher_id, tbl, data, label) values (${teacherId}, ${tbl}, ${sql.json(row as never)}, ${label.slice(0, 80)})`;
+}
+
+/** Puts a deleted task or note back as it was (same id and position). A task only while its set is still a draft. */
+export async function undoDelete(undoId: string) {
+  const u = await requireRole("teacher");
+  if (!uuid(undoId)) return;
+  const [x] = await sql<{ tbl: "tasks" | "class_notes"; data: Record<string, unknown> }[]>`select tbl, data from undo_log where id = ${undoId} and teacher_id = ${u.id}`;
+  if (!x) return;
+  if (x.tbl === "tasks") {
+    await ownSet(u.id, String(x.data.set_id));
+    await sql`insert into tasks select * from jsonb_populate_record(null::tasks, ${sql.json(x.data as never)})
+      where (select status from task_sets where id = ${String(x.data.set_id)}) = 'draft' on conflict do nothing`;
+    revalidatePath(`/mugalim/bank/${x.data.set_id}`);
+  } else {
+    await ownClass(u.id, String(x.data.class_id));
+    await sql`insert into class_notes select * from jsonb_populate_record(null::class_notes, ${sql.json(x.data as never)}) on conflict do nothing`;
+    revalidatePath("/mugalim/synyptar");
+    revalidatePath("/oqushy");
+  }
+  await sql`delete from undo_log where id = ${undoId}`;
 }
 
 export async function approveSet(setId: string) {
@@ -374,6 +403,51 @@ export async function saveGrades(subId: string, f: FormData) {
   await sql`update submissions set teacher_scores = ${sql.json(scores)}, feedback = ${str(f, "feedback").slice(0, 1000)}, status = 'graded', ai_graded = false, reviewed_at = now() where id = ${subId}`;
   revalidatePath("/mugalim/natizheler", "layout");
   redirect(`/mugalim/natizheler/${subId}?ok=1`);
+}
+
+/** A later deadline for the chosen students only; the others keep the assignment's own date. */
+export async function extendDue(assignmentId: string, f: FormData) {
+  const u = await requireRole("teacher");
+  if (!uuid(assignmentId)) throw new Error("not your assignment");
+  const [a] = await sql<{ class_id: string }[]>`select a.class_id from assignments a join classes c on c.id = a.class_id where a.id = ${assignmentId} and c.teacher_id = ${u.id}`;
+  if (!a) throw new Error("not your assignment");
+  const back = `/mugalim/natizheler?c=${a.class_id}&a=${assignmentId}`;
+  const due = str(f, "due_at");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || due < new Date().toISOString().slice(0, 10)) redirect(`${back}&err=${encodeURIComponent("Бүгіннен кейінгі күнді таңдаңыз.")}`);
+  const ids = f.getAll("s").map(String).filter((x) => uuid(x));
+  if (!ids.length) redirect(`${back}&err=${encodeURIComponent("Кемінде бір оқушыны белгілеңіз.")}`);
+  const r = await sql`insert into due_extensions (assignment_id, student_id, due_at)
+    select ${assignmentId}, m.student_id, ${due} from class_members m where m.class_id = ${a.class_id} and m.student_id = any(${ids}::uuid[])
+    on conflict (assignment_id, student_id) do update set due_at = excluded.due_at`;
+  revalidatePath("/mugalim", "layout");
+  revalidatePath("/oqushy", "layout");
+  redirect(`${back}&ext=${r.count}`);
+}
+
+/** Teacher's short voice comment on a submission (≤ 20 s, ≤ 1 MB), played on the student's result page. */
+export async function saveVoice(subId: string, f: FormData): Promise<{ error?: string; ok?: boolean }> {
+  const u = await requireRole("teacher");
+  await ownSubmission(u.id, subId);
+  const file = f.get("audio");
+  if (!(file instanceof File) || file.size === 0) return { error: "Жазба бос." };
+  if (file.size > 1024 * 1024) return { error: "Жазба тым ұзын: 20 секундқа дейін сөйлеңіз." };
+  const mime = file.type.split(";")[0];
+  if (!/^audio\/(webm|ogg|mp4|mpeg|aac|x-m4a)$/.test(mime)) return { error: "Бұл дыбыс пішімі қабылданбайды." };
+  const audio = new Uint8Array(await file.arrayBuffer());
+  await sql`insert into submission_audio (submission_id, audio, mime) values (${subId}, ${audio}, ${mime})
+    on conflict (submission_id) do update set audio = excluded.audio, mime = excluded.mime, created_at = now()`;
+  revalidatePath("/mugalim/natizheler", "layout");
+  revalidatePath("/oqushy", "layout");
+  return { ok: true };
+}
+
+export async function deleteVoice(subId: string): Promise<{ ok: boolean }> {
+  const u = await requireRole("teacher");
+  await ownSubmission(u.id, subId);
+  await sql`delete from submission_audio where submission_id = ${subId}`;
+  revalidatePath("/mugalim/natizheler", "layout");
+  revalidatePath("/oqushy", "layout");
+  return { ok: true };
 }
 
 // ---------- groups ----------
@@ -460,7 +534,8 @@ export async function postNote(classId: string, _: NoteState, f: FormData): Prom
 export async function deleteNote(noteId: string) {
   const u = await requireRole("teacher");
   if (!uuid(noteId)) return;
-  await sql`delete from class_notes n using classes c where n.id = ${noteId} and c.id = n.class_id and c.teacher_id = ${u.id}`;
+  const [n] = await sql`delete from class_notes n using classes c where n.id = ${noteId} and c.id = n.class_id and c.teacher_id = ${u.id} returning n.*`;
+  if (n) await keepForUndo(u.id, "class_notes", n, String(n.text));
   revalidatePath("/mugalim/synyptar");
   revalidatePath("/oqushy");
 }

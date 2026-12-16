@@ -33,7 +33,7 @@ export default async function Analytics({ searchParams }: PageProps<"/mugalim/an
       with st as (select p.id, p.full_name, m.inclusive from class_members m join profiles p on p.id = m.student_id where m.class_id = ${cls.id}),
       a as (select * from assignments where class_id = ${cls.id}),
       d as (
-        select st.id, a.due_at,
+        select st.id, coalesce((select x.due_at from due_extensions x where x.assignment_id = a.id and x.student_id = st.id), a.due_at) as due_at,
           case when a.kind = 'tasks' then exists (select 1 from submissions s where s.assignment_id = a.id and s.student_id = st.id)
                else exists (select 1 from lab_works l where l.student_id = st.id and l.work_id = a.work_id and l.kind = any(a.lab_tools)) end as ok
         from st join a on a.audience = 'all' or st.inclusive = (a.audience = 'inclusive')
@@ -86,6 +86,7 @@ export default async function Analytics({ searchParams }: PageProps<"/mugalim/an
         <div className="flex flex-wrap gap-2">
           <ClassPicker list={list} current={cls.id} path="/mugalim/analitika" />
           <Link href={`/mugalim/esep?c=${cls.id}`} data-nav="forward" className="btn-gold h-12 px-6">Тоқсандық есеп</Link>
+          <Link href="/mugalim/analitika/zhi" data-nav="forward" className="btn-ghost h-12 px-6">ЖИ сапасы</Link>
         </div>
       </PageHead>
       <EarlyWarning classId={cls.id} />
